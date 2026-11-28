@@ -8,7 +8,6 @@ interface TrackingSearchProps {
   onSubmit: (e: React.FormEvent) => void;
   onClear: () => void;
   onPaste: () => void;
-  onLoadSample: (code: string) => void;
   inputRef: React.RefObject<HTMLInputElement | null>;
   loading?: boolean;
   t: TranslationSet;
@@ -20,7 +19,6 @@ export const TrackingSearch: React.FC<TrackingSearchProps> = ({
   onSubmit,
   onClear,
   onPaste,
-  onLoadSample,
   inputRef,
   loading = false,
   t,
@@ -111,35 +109,6 @@ export const TrackingSearch: React.FC<TrackingSearchProps> = ({
           </button>
         </div>
       </form>
-
-      {/* Quick Sample Codes */}
-      <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs sm:text-sm">
-        <span className="text-blue-100 font-medium">{t.trySamples}</span>
-        <button
-          type="button"
-          onClick={() => onLoadSample('CM-849201')}
-          className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-sm text-white font-mono font-semibold border border-white/20 transition-all"
-        >
-          CM-849201{' '}
-          <span className="text-[10px] text-blue-100 font-sans">• das → sse</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => onLoadSample('CM-304912')}
-          className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-sm text-rose-100 font-mono font-semibold border border-white/20 transition-all"
-        >
-          CM-304912{' '}
-          <span className="text-[10px] opacity-90 font-sans">• Lyon → Marrakech</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => onLoadSample('CM-991024')}
-          className="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-sm text-emerald-100 font-mono font-semibold border border-white/20 transition-all"
-        >
-          CM-991024{' '}
-          <span className="text-[10px] opacity-90 font-sans">• Casa → Paris</span>
-        </button>
-      </div>
     </div>
   </section>
 );

@@ -278,10 +278,39 @@ const image = req.file
     }
   }
 
+  /**
+   * GET /colis/track/:query
+   * Find a colis by its MongoDB ObjectId OR its ncommand string.
+   * Returns 200 + { colis } on hit, 404 when not found.
+   */
+  static async trackColis(req: Request, res: Response): Promise<void> {
+    try {
+      const query = req.params.query as string;
+
+      if (!query || !query.trim()) {
+        res.status(400).json({ message: 'Tracking query is required' });
+        return;
+      }
+
+      const colis = await ColisService.trackColis(query);
+
+      if (!colis) {
+        res.status(404).json({ message: 'Colis not found' });
+        return;
+      }
+
+      res.status(200).json({ message: 'Colis found', colis });
+    } catch (error: any) {
+      console.error('Track Colis Error:', error);
+      res.status(500).json({ message: 'Internal server error' });
+    }
+  }
+
   // Method aliases
   static create = ColisController.createColis;
   static getAll = ColisController.getAllColis;
   static getById = ColisController.getColisById;
+  static track = ColisController.trackColis;
   static update = ColisController.updateColis;
   static delete = ColisController.deleteColis;
   static deleteBulk = ColisController.deleteColisBulk;

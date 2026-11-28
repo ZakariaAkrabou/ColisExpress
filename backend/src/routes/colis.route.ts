@@ -10,6 +10,9 @@ router.post('/', upload.single('image'), ColisController.createColis);
 
 router.get('/', ColisController.getAllColis);
 
+// Track by ObjectId OR ncommand — must be before /:id to avoid clash
+router.get('/track/:query', ColisController.trackColis);
+
 router.delete('/bulk', ColisController.deleteColisBulk);
 router.delete('/all', ColisController.deleteAllColis);
 

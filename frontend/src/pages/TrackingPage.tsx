@@ -50,11 +50,6 @@ export const TrackingPage: React.FC = () => {
     void runSearch(inputValue);
   };
 
-  const handleLoadSample = (code: string) => {
-    setInputValue(code);
-    void runSearch(code);
-  };
-
   const handleClearInput = () => {
     setInputValue('');
     inputRef.current?.focus();
@@ -70,10 +65,10 @@ export const TrackingPage: React.FC = () => {
       if (navigator.clipboard && navigator.clipboard.readText) {
         const text = await navigator.clipboard.readText();
         if (text && text.trim()) {
-          const upper = text.trim().toUpperCase();
-          setInputValue(upper);
+          const pasted = text.trim();
+          setInputValue(pasted);
           showToast(t.toastPasted, 'info');
-          void runSearch(upper);
+          void runSearch(pasted);
           return;
         }
       }
@@ -138,7 +133,6 @@ export const TrackingPage: React.FC = () => {
           onSubmit={handleFormSubmit}
           onClear={handleClearInput}
           onPaste={handlePasteFromClipboard}
-          onLoadSample={handleLoadSample}
           inputRef={inputRef}
           loading={loading}
           t={t}
@@ -272,22 +266,13 @@ export const TrackingPage: React.FC = () => {
                 {t.notFoundDesc} (
                 <span className="font-mono font-bold text-[#001B5E]">{notFoundCode}</span>)
               </p>
-              <div className="flex flex-wrap justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleLoadSample('CM-849201')}
-                  className="px-4 py-2 rounded-xl bg-[#001B5E]/8 hover:bg-[#001B5E]/15 text-[#001B5E] font-bold text-xs transition-colors"
-                >
-                  CM-849201
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleLoadSample('CM-304912')}
-                  className="px-4 py-2 rounded-xl bg-[#001B5E]/8 hover:bg-[#001B5E]/15 text-[#001B5E] font-bold text-xs transition-colors"
-                >
-                  CM-304912
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={handleResetView}
+                className="px-5 py-2.5 rounded-xl bg-[#001B5E] hover:bg-[#001B5E]/90 text-white font-semibold text-sm transition-colors"
+              >
+                {lang === 'fr' ? 'Réessayer' : 'Try again'}
+              </button>
             </div>
           )}
 

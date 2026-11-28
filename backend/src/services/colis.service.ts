@@ -1,6 +1,6 @@
 //colis.service.ts
 import mongoose, { ClientSession } from 'mongoose';
-import Colis, { IColis } from '../models/colis.model';
+import Colis, { COLIS_STATUSES, ColisStatus, IColis } from '../models/colis.model';
 import Counter from '../models/counter.model';
 
 export interface CreateColisDTO {
@@ -17,7 +17,7 @@ export interface CreateColisDTO {
   ncommand?: string;
   isPaid?: boolean;
   isADomicile?: boolean;
-  status?: 'pending' | 'in_transit' | 'delivered';
+  status?: ColisStatus;
   date?: string;
   description?: string;
   image?: string;
@@ -38,7 +38,7 @@ export interface UpdateColisDTO {
   ncommand?: string;
   isPaid?: boolean;
   isADomicile?: boolean;
-  status?: 'pending' | 'in_transit' | 'delivered';
+  status?: ColisStatus;
   date?: string;
   description?: string;
   image?: string;
@@ -200,7 +200,7 @@ export class ColisService {
       quantity = 1,
       isPaid = true,
       isADomicile = true,
-      status = 'pending',
+      status = 'Ramassé',
       date,
       description,
       image,
@@ -262,7 +262,7 @@ export class ColisService {
       ncommand: generatedNCommand,
       isPaid: Boolean(isPaid),
       isADomicile: Boolean(isADomicile),
-      status: status || 'pending',
+      status: status || 'Ramassé',
       date: date?.trim() || new Date().toLocaleDateString('fr-FR'),
       description: description?.trim() || '',
       image: image?.trim(),
@@ -399,7 +399,7 @@ export class ColisService {
     }
 
     if (data.status !== undefined) {
-      if (!['pending', 'in_transit', 'delivered'].includes(data.status)) {
+      if (!COLIS_STATUSES.includes(data.status)) {
         throw new Error('Invalid status value');
       }
       updateData.status = data.status;
@@ -512,10 +512,34 @@ export class ColisService {
     });
   }
 
+  /**
+   * Track a colis by its MongoDB ObjectId OR its ncommand string.
+   * Returns the matching document or null when not found.
+   */
+  static async trackColis(query: string): Promise<IColis | null> {
+    if (!query || !query.trim()) return null;
+
+    const trimmed = query.trim();
+
+    // 1. Try exact MongoDB ObjectId
+    if (mongoose.Types.ObjectId.isValid(trimmed) && trimmed.length === 24) {
+      const byId = await Colis.findById(trimmed).lean();
+      if (byId) return byId as IColis;
+    }
+
+    // 2. Try exact ncommand match (case-insensitive)
+    const byNCommand = await Colis.findOne({
+      ncommand: { $regex: `^${trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' },
+    }).lean();
+
+    return (byNCommand as IColis) ?? null;
+  }
+
   // Method aliases
   static create = ColisService.createColis;
   static getAll = ColisService.getAllColis;
   static getById = ColisService.getColisById;
+  static track = ColisService.trackColis;
   static update = ColisService.updateColis;
   static delete = ColisService.deleteColis;
   static deleteBulk = ColisService.deleteColisBulk;

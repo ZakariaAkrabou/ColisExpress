@@ -1,6 +1,20 @@
 //colis.model.ts
 import mongoose, { Schema, Document } from "mongoose";
 
+export const COLIS_STATUSES = [
+  'Ramassé',
+  'En entrepôt',
+  'En transit',
+  'En bateau',
+  'Annulé',
+  'En retour',
+  'En douane',
+  'Grand entrepôt',
+  'Livré',
+] as const;
+
+export type ColisStatus = (typeof COLIS_STATUSES)[number];
+
 export interface IColis extends Document {
   senderName: string;
   senderPhone: string;
@@ -15,7 +29,7 @@ export interface IColis extends Document {
   ncommand: string; // e.g. "1/2", "2/2"
   isPaid: boolean;
   isADomicile: boolean;
-  status: 'pending' | 'in_transit' | 'delivered';
+  status: ColisStatus;
   date?: string;
   description?: string;
   image?: string;
@@ -91,8 +105,8 @@ const ColisSchema = new Schema<IColis>(
     },
     status: {
       type: String,
-      enum: ['pending', 'in_transit', 'delivered'],
-      default: 'pending',
+      enum: COLIS_STATUSES,
+      default: 'Ramassé',
     },
     date: {
       type: String,
@@ -122,4 +136,3 @@ const Colis = mongoose.model<IColis>("Colis", ColisSchema);
 
 export default Colis;
 export { Colis };
-

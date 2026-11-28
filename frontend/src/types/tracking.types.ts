@@ -1,6 +1,17 @@
 export type Language = 'fr' | 'en';
 export type Direction = 'FR_TO_MA' | 'MA_TO_FR';
-export type StatusType = 'transit' | 'active' | 'delivered';
+export type StatusType = 'transit' | 'active' | 'delivered' | 'cancelled' | 'returned';
+
+export type BackendColisStatus =
+  | 'Ramassé'
+  | 'En entrepôt'
+  | 'En transit'
+  | 'En bateau'
+  | 'Annulé'
+  | 'En retour'
+  | 'En douane'
+  | 'Grand entrepôt'
+  | 'Livré';
 
 export interface LocalizedString {
   fr: string;
@@ -15,6 +26,8 @@ export interface ParcelRecord {
   headline: LocalizedString;
   eta: LocalizedString;
   isDelivered: boolean;
+  isCancelled: boolean;
+  isReturned: boolean;
   image: string;
   senderName: string;
   senderPhone: string;
@@ -52,7 +65,7 @@ export interface BackendColis {
   ncommand?: string;
   isPaid?: boolean;
   isADomicile?: boolean;
-  status: 'pending' | 'in_transit' | 'delivered';
+  status: BackendColisStatus | 'pending' | 'in_transit' | 'delivered';
   date?: string;
   description?: string;
   image?: string;

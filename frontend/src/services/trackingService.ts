@@ -1,145 +1,170 @@
-import type { BackendColis, ParcelRecord, StatusType } from '../types/tracking.types';
+import type {
+  BackendColis,
+  BackendColisStatus,
+  ParcelRecord,
+  StatusType,
+} from '../types/tracking.types';
 import { apiGet, resolveAssetUrl } from './api';
 
-export const MOCK_PARCELS: Record<string, ParcelRecord> = {
-  'CM-849201': {
-    id: 'CM-849201',
+// ─── Status map — mirrors backend colis.model.ts COLIS_STATUSES ──────────────
+// Progression steps (0..6):
+// 0=Ramassé, 1=En entrepôt, 2=En transit, 3=En bateau, 4=En douane, 5=Grand entrepôt, 6=Livré
+// Exception statuses: 'Annulé', 'En retour'
+
+interface StatusMeta {
+  stepIndex: number;
+  statusType: StatusType;
+  statusText: { fr: string; en: string };
+  headline: (toCity: string) => { fr: string; en: string };
+  isDelivered: boolean;
+  isCancelled: boolean;
+  isReturned: boolean;
+}
+
+const STATUS_MAP: Record<BackendColisStatus, StatusMeta> = {
+  Ramassé: {
+    stepIndex: 0,
+    statusType: 'active',
+    statusText: { fr: 'Ramassé', en: 'Picked Up' },
+    headline: () => ({
+      fr: 'Colis ramassé et enregistré par notre équipe',
+      en: 'Parcel picked up and registered by our team',
+    }),
+    isDelivered: false,
+    isCancelled: false,
+    isReturned: false,
+  },
+  'En entrepôt': {
+    stepIndex: 1,
+    statusType: 'active',
+    statusText: { fr: 'En entrepôt', en: 'At Warehouse' },
+    headline: () => ({
+      fr: 'Colis réceptionné et trié dans notre entrepôt',
+      en: 'Parcel received and sorted at our warehouse',
+    }),
+    isDelivered: false,
+    isCancelled: false,
+    isReturned: false,
+  },
+  'En transit': {
     stepIndex: 2,
     statusType: 'transit',
     statusText: { fr: 'En transit', en: 'In Transit' },
-    headline: { fr: 'En transit vers la destination', en: 'In transit to destination' },
-    eta: { fr: 'Lun. 30 Nov, avant 18h00', en: 'Mon, Nov 30, before 6:00 PM' },
+    headline: (toCity) => ({
+      fr: `En transit vers ${toCity}`,
+      en: `In transit to ${toCity}`,
+    }),
     isDelivered: false,
-    image:
-      'https://images.unsplash.com/photo-1566576912321-d58ddd7a6088?auto=format&fit=crop&w=900&q=80',
-    senderName: 'az',
-    senderPhone: '0655448877',
-    receiverName: 'az',
-    receiverPhone: '0655448877',
-    fromCity: 'das',
-    toCity: 'sse',
-    weight: '2',
-    price: '22',
-    quantity: '2',
-    direction: 'FR_TO_MA',
-    isPaid: true,
-    isADomicile: true,
-    description: 'sss',
+    isCancelled: false,
+    isReturned: false,
   },
-  'CM-304912': {
-    id: 'CM-304912',
+  'En bateau': {
     stepIndex: 3,
-    statusType: 'active',
-    statusText: { fr: 'En cours de livraison', en: 'Out for Delivery' },
-    headline: {
-      fr: 'Votre livreur CASMOH est en route à Marrakech',
-      en: 'Your CASMOH courier is on the way in Marrakech',
-    },
-    eta: { fr: 'Aujourd’hui, avant 18h00', en: 'Today, before 6:00 PM' },
+    statusType: 'transit',
+    statusText: { fr: 'En bateau', en: 'By Sea' },
+    headline: (toCity) => ({
+      fr: `Traversée maritime en cours vers ${toCity}`,
+      en: `Sea freight crossing in progress to ${toCity}`,
+    }),
     isDelivered: false,
-    image:
-      'https://images.unsplash.com/photo-1565026057447-bc90a3dceb87?auto=format&fit=crop&w=900&q=80',
-    senderName: 'Karim Benjelloun',
-    senderPhone: '+33 6 14 82 90 31',
-    receiverName: 'Salma El Idrissi',
-    receiverPhone: '+212 6 61 48 22 19',
-    fromCity: 'Lyon',
-    toCity: 'Marrakech',
-    weight: '19',
-    price: '65',
-    quantity: '2',
-    direction: 'FR_TO_MA',
-    isPaid: false,
-    isADomicile: true,
-    description:
-      '1 valise scellée vêtements et cadeaux familiaux + 1 carton petit électroménager',
+    isCancelled: false,
+    isReturned: false,
   },
-  'CM-991024': {
-    id: 'CM-991024',
+  'En douane': {
     stepIndex: 4,
+    statusType: 'transit',
+    statusText: { fr: 'En douane', en: 'At Customs' },
+    headline: () => ({
+      fr: 'Colis en cours de contrôle douanier',
+      en: 'Parcel undergoing customs clearance',
+    }),
+    isDelivered: false,
+    isCancelled: false,
+    isReturned: false,
+  },
+  'Grand entrepôt': {
+    stepIndex: 5,
+    statusType: 'active',
+    statusText: { fr: 'Grand entrepôt', en: 'Main Hub' },
+    headline: (toCity) => ({
+      fr: `Arrivé au grand entrepôt régional pour ${toCity}`,
+      en: `Arrived at regional main hub for ${toCity}`,
+    }),
+    isDelivered: false,
+    isCancelled: false,
+    isReturned: false,
+  },
+  Livré: {
+    stepIndex: 6,
     statusType: 'delivered',
     statusText: { fr: 'Livré', en: 'Delivered' },
-    headline: {
-      fr: 'Colis et valises livrés avec succès au destinataire',
-      en: 'Parcels and suitcases successfully delivered',
-    },
-    eta: { fr: 'Ven. 27 Nov à 15:40', en: 'Fri, Nov 27 at 3:40 PM' },
+    headline: () => ({
+      fr: 'Colis livré avec succès au destinataire',
+      en: 'Parcel successfully delivered to recipient',
+    }),
     isDelivered: true,
-    image:
-      'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=900&q=80',
-    senderName: 'Nadia Alaoui',
-    senderPhone: '+212 6 62 90 11 45',
-    receiverName: 'Mehdi Tazi',
-    receiverPhone: '+33 7 81 34 55 09',
-    fromCity: 'Casablanca',
-    toCity: 'Paris',
-    weight: '34',
-    price: '110',
-    quantity: '3',
-    direction: 'MA_TO_FR',
-    isPaid: true,
-    isADomicile: false,
-    description: '2 valises effets personnels + 1 colis artisanat marocain emballé',
+    isCancelled: false,
+    isReturned: false,
+  },
+  Annulé: {
+    stepIndex: 0,
+    statusType: 'cancelled',
+    statusText: { fr: 'Annulé', en: 'Cancelled' },
+    headline: () => ({
+      fr: 'Expédition annulée',
+      en: 'Shipment cancelled',
+    }),
+    isDelivered: false,
+    isCancelled: true,
+    isReturned: false,
+  },
+  'En retour': {
+    stepIndex: 0,
+    statusType: 'returned',
+    statusText: { fr: 'En retour', en: 'Returning' },
+    headline: () => ({
+      fr: "Colis en cours de retour vers l'expéditeur",
+      en: 'Parcel being returned to sender',
+    }),
+    isDelivered: false,
+    isCancelled: false,
+    isReturned: true,
   },
 };
 
-const mapBackendColisToParcel = (colis: BackendColis): ParcelRecord => {
-  const statusMap: Record<
-    BackendColis['status'],
-    {
-      stepIndex: number;
-      statusType: StatusType;
-      statusText: { fr: string; en: string };
-      headline: { fr: string; en: string };
-      isDelivered: boolean;
-    }
-  > = {
-    pending: {
-      stepIndex: 1,
-      statusType: 'active',
-      statusText: { fr: 'En attente', en: 'Pending' },
-      headline: {
-        fr: 'Colis enregistré et prêt pour expédition',
-        en: 'Parcel registered and ready for dispatch',
-      },
-      isDelivered: false,
-    },
-    in_transit: {
-      stepIndex: 2,
-      statusType: 'transit',
-      statusText: { fr: 'En transit', en: 'In Transit' },
-      headline: {
-        fr: `En transit vers ${colis.toCity}`,
-        en: `In transit to ${colis.toCity}`,
-      },
-      isDelivered: false,
-    },
-    delivered: {
-      stepIndex: 4,
-      statusType: 'delivered',
-      statusText: { fr: 'Livré', en: 'Delivered' },
-      headline: {
-        fr: 'Colis livré avec succès au destinataire',
-        en: 'Parcel successfully delivered to recipient',
-      },
-      isDelivered: true,
-    },
-  };
+const LEGACY_STATUS_ALIAS: Record<string, BackendColisStatus> = {
+  pending: 'Ramassé',
+  in_transit: 'En transit',
+  delivered: 'Livré',
+};
 
-  const mapped = statusMap[colis.status] || statusMap.pending;
+const resolveStatusMeta = (rawStatus: BackendColis['status']): StatusMeta => {
+  if (rawStatus in STATUS_MAP) {
+    return STATUS_MAP[rawStatus as BackendColisStatus];
+  }
+  const alias = LEGACY_STATUS_ALIAS[rawStatus];
+  return alias ? STATUS_MAP[alias] : STATUS_MAP['Ramassé'];
+};
+
+// ─── Map a backend Colis document → frontend ParcelRecord ────────────────────
+
+const mapBackendColisToParcel = (colis: BackendColis): ParcelRecord => {
+  const meta = resolveStatusMeta(colis.status);
   const trackingId = colis.ncommand || colis._id || colis.id || '';
 
   return {
     id: trackingId,
-    stepIndex: mapped.stepIndex,
-    statusType: mapped.statusType,
-    statusText: mapped.statusText,
-    headline: mapped.headline,
+    stepIndex: meta.stepIndex,
+    statusType: meta.statusType,
+    statusText: meta.statusText,
+    headline: meta.headline(colis.toCity),
     eta: {
       fr: colis.date || '3 à 5 jours ouvrés',
       en: colis.date || '3 to 5 business days',
     },
-    isDelivered: mapped.isDelivered,
+    isDelivered: meta.isDelivered,
+    isCancelled: meta.isCancelled,
+    isReturned: meta.isReturned,
     image: resolveAssetUrl(colis.image),
     senderName: colis.senderName,
     senderPhone: colis.senderPhone,
@@ -157,37 +182,27 @@ const mapBackendColisToParcel = (colis: BackendColis): ParcelRecord => {
   };
 };
 
+// ─── Public API ───────────────────────────────────────────────────────────────
+
+/**
+ * Find a colis by its MongoDB ObjectId or ncommand (e.g. "1/1").
+ * Calls GET /api/colis/track/:query — backend tries ObjectId first, then ncommand.
+ * Returns null when not found or on network error.
+ */
 export const findParcelByTrackingCode = async (
   rawCode: string
 ): Promise<ParcelRecord | null> => {
-  const normalized = rawCode.trim().toUpperCase();
-  if (!normalized) return null;
-
-  // Check local mock records first for demo codes
-  if (MOCK_PARCELS[normalized]) {
-    return MOCK_PARCELS[normalized];
-  }
+  const trimmed = rawCode.trim();
+  if (!trimmed) return null;
 
   try {
-    // If valid MongoDB ObjectId, query /colis/:id directly
-    if (/^[a-f\d]{24}$/i.test(rawCode.trim())) {
-      const res = await apiGet<{ colis: BackendColis }>(`/colis/${rawCode.trim()}`);
-      if (res?.colis) {
-        return mapBackendColisToParcel(res.colis);
-      }
+    const res = await apiGet<{ colis: BackendColis }>(
+      `/colis/track/${encodeURIComponent(trimmed)}`
+    );
+    if (res?.colis) {
+      return mapBackendColisToParcel(res.colis);
     }
-
-    // Otherwise search all colis by ncommand or id
-    const res = await apiGet<{ colis: BackendColis[] }>('/colis');
-    const match = (res?.colis || []).find((item) => {
-      const idMatch =
-        (item._id || '').toUpperCase() === normalized ||
-        (item.id || '').toUpperCase() === normalized;
-      const commandMatch = (item.ncommand || '').toUpperCase() === normalized;
-      return idMatch || commandMatch;
-    });
-
-    return match ? mapBackendColisToParcel(match) : null;
+    return null;
   } catch {
     return null;
   }

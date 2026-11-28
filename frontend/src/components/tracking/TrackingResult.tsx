@@ -1,6 +1,6 @@
 import React from 'react';
 import { Copy, Calendar, ChevronsRight } from 'lucide-react';
-import type { Language, ParcelRecord } from '../../types/tracking.types';
+import type { Language, ParcelRecord, StatusType } from '../../types/tracking.types';
 import type { TranslationSet } from '../../translations/i18n';
 import { TrackingProgress } from './TrackingProgress';
 import { ParcelInformation } from './ParcelInformation';
@@ -13,6 +13,32 @@ interface TrackingResultProps {
   t: TranslationSet;
 }
 
+const STATUS_BADGE_STYLES: Record<
+  StatusType,
+  { container: string; dot: string }
+> = {
+  delivered: {
+    container: 'bg-[#007A3D]/12 text-[#007A3D] border-[#007A3D]/25',
+    dot: 'bg-[#007A3D]',
+  },
+  transit: {
+    container: 'bg-[#D90429]/10 text-[#D90429] border-[#D90429]/25',
+    dot: 'relative bg-[#D90429] pulse-dot',
+  },
+  active: {
+    container: 'bg-[#001B5E]/10 text-[#001B5E] border-[#001B5E]/20',
+    dot: 'relative bg-[#001B5E] pulse-dot',
+  },
+  cancelled: {
+    container: 'bg-[#D90429]/12 text-[#D90429] border-[#D90429]/30',
+    dot: 'bg-[#D90429]',
+  },
+  returned: {
+    container: 'bg-amber-500/15 text-amber-800 border-amber-400/40',
+    dot: 'bg-amber-600',
+  },
+};
+
 export const TrackingResult: React.FC<TrackingResultProps> = ({
   parcel,
   lang,
@@ -20,6 +46,7 @@ export const TrackingResult: React.FC<TrackingResultProps> = ({
   onOpenImageModal,
   t,
 }) => {
+  const badgeStyle = STATUS_BADGE_STYLES[parcel.statusType];
   const isFrToMa = parcel.direction === 'FR_TO_MA';
   const unitLabel =
     Number(parcel.quantity) > 1
@@ -60,24 +87,12 @@ export const TrackingResult: React.FC<TrackingResultProps> = ({
 
           {/* Status Pill */}
           <div className="self-start sm:self-center">
-            {parcel.statusType === 'delivered' && (
-              <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-bold bg-[#007A3D]/12 text-[#007A3D] border border-[#007A3D]/25">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#007A3D]" />
-                <span>{parcel.statusText[lang]}</span>
-              </span>
-            )}
-            {parcel.statusType === 'transit' && (
-              <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-bold bg-[#D90429]/10 text-[#D90429] border border-[#D90429]/25">
-                <span className="relative w-2.5 h-2.5 rounded-full bg-[#D90429] pulse-dot" />
-                <span>{parcel.statusText[lang]}</span>
-              </span>
-            )}
-            {parcel.statusType === 'active' && (
-              <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-bold bg-[#001B5E]/10 text-[#001B5E] border border-[#001B5E]/20">
-                <span className="relative w-2.5 h-2.5 rounded-full bg-[#001B5E] pulse-dot" />
-                <span>{parcel.statusText[lang]}</span>
-              </span>
-            )}
+            <span
+              className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-bold border ${badgeStyle.container}`}
+            >
+              <span className={`w-2.5 h-2.5 rounded-full ${badgeStyle.dot}`} />
+              <span>{parcel.statusText[lang]}</span>
+            </span>
           </div>
         </div>
 
