@@ -6,11 +6,13 @@ import {
   TouchableOpacity,
   StyleSheet,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
 
 import type { LocationCountry, LocationItem } from './locations_page';
+import { createLocation } from '../../features/location/location.api';
 
 interface AddLocationPageProps {
   onClose: () => void;
@@ -20,21 +22,38 @@ interface AddLocationPageProps {
 export default function AddLocationPage({ onClose, onSave }: AddLocationPageProps) {
   const [city, setCity] = useState('');
   const [country, setCountry] = useState<LocationCountry>('morocco');
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!city.trim()) {
-      Alert.alert('Missing city', 'Please enter a city name before saving.');
+      Alert.alert('Ville manquante', 'Veuillez saisir un nom de ville.');
       return;
     }
 
-    const nextLocation: LocationItem = {
-      id: `LOC-${Date.now()}`,
-      city: city.trim(),
-      country,
-    };
+    try {
+      setLoading(true);
+      const backendCountry = country === 'france' ? 'France' : 'Maroc';
+      const response = await createLocation({
+        name: city.trim(),
+        country: backendCountry,
+      });
 
-    onSave(nextLocation);
-    onClose();
+      const nextLocation: LocationItem = {
+        id: response.data?._id || `LOC-${Date.now()}`,
+        city: response.data?.name || city.trim(),
+        country,
+      };
+
+      onSave(nextLocation);
+      onClose();
+    } catch (error: any) {
+      const message =
+        error?.response?.data?.message ||
+        (error instanceof Error ? error.message : "Erreur lors de l'ajout de la localisation.");
+      Alert.alert('Erreur', message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -73,8 +92,12 @@ export default function AddLocationPage({ onClose, onSave }: AddLocationPageProp
           </TouchableOpacity>
         </View>
 
-        <TouchableOpacity style={styles.saveButton} onPress={handleSubmit}>
-          <Text style={styles.saveButtonText}>Save location</Text>
+        <TouchableOpacity style={styles.saveButton} onPress={handleSubmit} disabled={loading}>
+          {loading ? (
+            <ActivityIndicator size="small" color="#052e16" />
+          ) : (
+            <Text style={styles.saveButtonText}>Save location</Text>
+          )}
         </TouchableOpacity>
       </View>
     </SafeAreaView>
