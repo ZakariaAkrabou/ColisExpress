@@ -1,5 +1,16 @@
+export const COLIS_STATUSES = [
+  'Ramassé',
+  'En entrepôt',
+  'En transit',
+  'En bateau',
+  'Annulé',
+  'En retour',
+  'En douane',
+  'Grand entrepôt',
+  'Livré',
+] as const;
 
-export type ColisStatus = 'pending' | 'in_transit' | 'delivered';
+export type ColisStatus = (typeof COLIS_STATUSES)[number];
 export type ColisDirection = 'FR_TO_MA' | 'MA_TO_FR';
 
 export interface Colis {

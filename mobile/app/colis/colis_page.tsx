@@ -13,10 +13,16 @@ import {
   RefreshControl,
   Alert,
   Platform,
+  Modal,
 } from 'react-native';
 import { useColis } from '../../hooks/useColis';
 import { getColisImage } from '../../services/colisServece';
-import type { Colis, CreateColisInput, UpdateColisInput } from '../../types/colis.types';
+import {
+  COLIS_STATUSES,
+  type Colis,
+  type ColisStatus,
+  type UpdateColisInput,
+} from '../../types/colis.types';
 import {
   Package,
   Plus,
@@ -33,6 +39,7 @@ import {
   MessageCircle,
   Trash2,
   Pencil,
+  Layers,
 } from 'lucide-react-native';
 
 import CreateColis from './create-colis';
@@ -50,6 +57,28 @@ export interface ColisPageProps {
 
 const DEFAULT_PARCEL_IMAGE = 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?w=500';
 
+const STATUS_META: Record<
+  string,
+  { bg: string; text: string; icon: 'clock' | 'truck' | 'check' }
+> = {
+  Ramassé: { bg: '#fef3c7', text: '#b45309', icon: 'clock' },
+  'En entrepôt': { bg: '#e0e7ff', text: '#4338ca', icon: 'clock' },
+  'En transit': { bg: '#dbeafe', text: '#1d4ed8', icon: 'truck' },
+  'En bateau': { bg: '#cffafe', text: '#0e7490', icon: 'truck' },
+  'En douane': { bg: '#ffedd5', text: '#c2410c', icon: 'clock' },
+  'Grand entrepôt': { bg: '#ede9fe', text: '#6d28d9', icon: 'clock' },
+  Livré: { bg: '#dcfce7', text: '#15803d', icon: 'check' },
+  Annulé: { bg: '#fee2e2', text: '#b91c1c', icon: 'clock' },
+  'En retour': { bg: '#fef9c3', text: '#a16207', icon: 'truck' },
+  // Legacy fallback
+  pending: { bg: '#fef3c7', text: '#b45309', icon: 'clock' },
+  in_transit: { bg: '#dbeafe', text: '#1d4ed8', icon: 'truck' },
+  delivered: { bg: '#dcfce7', text: '#15803d', icon: 'check' },
+};
+
+const getStatusMeta = (status: string) =>
+  STATUS_META[status] ?? { bg: '#f1f5f9', text: '#334155', icon: 'clock' as const };
+
 export default function ColisPage({
   direction,
   onNavigateToDocs,
@@ -61,11 +90,12 @@ export default function ColisPage({
     fetchColis,
     addColis,
     modifyColis,
+    modifyColisStatusBulk,
     removeColis,
   } = useColis();
 
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'in_transit' | 'delivered'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | ColisStatus>('all');
   const [cityFilter, setCityFilter] = useState('all');
 
   // Modal States
@@ -75,6 +105,11 @@ export default function ColisPage({
 
   const [statusMenuVisible, setStatusMenuVisible] = useState(false);
   const [cityMenuVisible, setCityMenuVisible] = useState(false);
+
+  // Bulk Status Update Modal States
+  const [bulkStatusModalVisible, setBulkStatusModalVisible] = useState(false);
+  const [selectedBulkStatus, setSelectedBulkStatus] = useState<ColisStatus>('En transit');
+  const [bulkUpdating, setBulkUpdating] = useState(false);
   const handleDeleteColis = (item: Colis) => {
     const confirmDelete = async () => {
       try {
@@ -123,6 +158,32 @@ export default function ColisPage({
     await handleUpdate(colisId, { status: newStatus });
   };
 
+  const handleBulkStatusApply = async () => {
+    const targetIds = filteredColis.map((c) => c.id).filter(Boolean);
+    if (targetIds.length === 0) return;
+
+    try {
+      setBulkUpdating(true);
+      const result = await modifyColisStatusBulk(targetIds, selectedBulkStatus);
+      if (viewColis && targetIds.includes(viewColis.id)) {
+        const updatedView = result.colis.find((c) => c.id === viewColis.id);
+        if (updatedView) setViewColis(updatedView);
+      }
+      setBulkStatusModalVisible(false);
+      Alert.alert(
+        'Statut mis à jour',
+        `${result.matchedCount} colis ont maintenant le statut "${selectedBulkStatus}".`
+      );
+    } catch (err: any) {
+      Alert.alert(
+        'Erreur',
+        err?.response?.data?.message || err?.message || 'Impossible de mettre à jour le statut.'
+      );
+    } finally {
+      setBulkUpdating(false);
+    }
+  };
+
   const cities = ['all', ...Array.from(new Set(colisList.flatMap((c) => [c.toCity, c.fromCity]).filter(Boolean)))];
 
   const filteredColis = colisList.filter((item) => {
@@ -142,48 +203,25 @@ export default function ColisPage({
     return matchesSearch && matchesStatus && matchesCity;
   });
 
-  const getStatusStyle = (status: Colis['status']) => {
-    switch (status) {
-      case 'pending':
-        return styles.statusPending;
-      case 'in_transit':
-        return styles.statusTransit;
-      case 'delivered':
-        return styles.statusDelivered;
-    }
-  };
+  const getStatusStyle = (status: Colis['status']) => ({
+    backgroundColor: getStatusMeta(status).bg,
+  });
 
-  const getStatusTextStyle = (status: Colis['status']) => {
-    switch (status) {
-      case 'pending':
-        return styles.statusTextPending;
-      case 'in_transit':
-        return styles.statusTextTransit;
-      case 'delivered':
-        return styles.statusTextDelivered;
-    }
-  };
+  const getStatusTextStyle = (status: Colis['status']) => ({
+    color: getStatusMeta(status).text,
+  });
 
-  const getStatusLabel = (status: Colis['status']) => {
-    switch (status) {
-      case 'pending':
-        return 'En attente';
-      case 'in_transit':
-        return 'En transit';
-      case 'delivered':
-        return 'Livré';
-    }
-  };
+  const getStatusLabel = (status: Colis['status']) => status;
 
   const renderStatusIcon = (status: Colis['status'], size = 11) => {
-    switch (status) {
-      case 'pending':
-        return <Clock size={size} color="#b45309" strokeWidth={2.4} style={{ marginRight: 3 }} />;
-      case 'in_transit':
-        return <Truck size={size} color="#1d4ed8" strokeWidth={2.4} style={{ marginRight: 3 }} />;
-      case 'delivered':
-        return <CheckCircle2 size={size} color="#15803d" strokeWidth={2.4} style={{ marginRight: 3 }} />;
+    const meta = getStatusMeta(status);
+    if (meta.icon === 'check') {
+      return <CheckCircle2 size={size} color={meta.text} strokeWidth={2.4} style={{ marginRight: 3 }} />;
     }
+    if (meta.icon === 'truck') {
+      return <Truck size={size} color={meta.text} strokeWidth={2.4} style={{ marginRight: 3 }} />;
+    }
+    return <Clock size={size} color={meta.text} strokeWidth={2.4} style={{ marginRight: 3 }} />;
   };
 
   return (
@@ -217,14 +255,29 @@ export default function ColisPage({
           </View>
         </View>
 
-        <TouchableOpacity
-          style={styles.addButton}
-          onPress={() => setShowCreateModal(true)}
-          activeOpacity={0.85}
-        >
-          <Plus size={16} color="#FFFFFF" strokeWidth={2.5} style={{ marginRight: 4 }} />
-          <Text style={styles.addButtonText}>Nouveau</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <TouchableOpacity
+            style={[
+              styles.bulkStatusButton,
+              filteredColis.length === 0 && { opacity: 0.5 },
+            ]}
+            disabled={filteredColis.length === 0}
+            onPress={() => setBulkStatusModalVisible(true)}
+            activeOpacity={0.85}
+          >
+            <Layers size={15} color="#1d4ed8" strokeWidth={2.3} style={{ marginRight: 4 }} />
+            <Text style={styles.bulkStatusButtonText}>Statut</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.addButton}
+            onPress={() => setShowCreateModal(true)}
+            activeOpacity={0.85}
+          >
+            <Plus size={16} color="#FFFFFF" strokeWidth={2.5} style={{ marginRight: 4 }} />
+            <Text style={styles.addButtonText}>Nouveau</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Search Bar */}
@@ -260,11 +313,7 @@ export default function ColisPage({
             <Text style={styles.dropdownToggleText} numberOfLines={1}>
               {statusFilter === 'all'
                 ? `Tous (${colisList.length})`
-                : statusFilter === 'pending'
-                  ? `En attente (${colisList.filter((c) => c.status === 'pending').length})`
-                  : statusFilter === 'in_transit'
-                    ? `En transit (${colisList.filter((c) => c.status === 'in_transit').length})`
-                    : `Livré (${colisList.filter((c) => c.status === 'delivered').length})`}
+                : `${statusFilter} (${colisList.filter((c) => c.status === statusFilter).length})`}
             </Text>
             {statusMenuVisible ? (
               <ChevronUp size={14} color="#64748b" strokeWidth={2.2} />
@@ -274,36 +323,31 @@ export default function ColisPage({
           </TouchableOpacity>
           {statusMenuVisible && (
             <View style={styles.dropdownMenu}>
-              {(['all', 'pending', 'in_transit', 'delivered'] as const).map((filter) => {
-                const isActive = statusFilter === filter;
-                const count =
-                  filter === 'all'
-                    ? colisList.length
-                    : colisList.filter((c) => c.status === filter).length;
-                const label =
-                  filter === 'all'
-                    ? 'Tous'
-                    : filter === 'pending'
-                      ? 'En attente'
-                      : filter === 'in_transit'
-                        ? 'En transit'
-                        : 'Livré';
-                return (
-                  <TouchableOpacity
-                    key={filter}
-                    style={[styles.dropdownItem, isActive && styles.dropdownItemActive]}
-                    onPress={() => {
-                      setStatusFilter(filter);
-                      setStatusMenuVisible(false);
-                    }}
-                  >
-                    <Text style={[styles.dropdownItemText, isActive && styles.dropdownItemTextActive]}>
-                      {label} ({count})
-                    </Text>
-                    {isActive && <Check size={14} color="#2563eb" strokeWidth={2.5} />}
-                  </TouchableOpacity>
-                );
-              })}
+              <ScrollView style={{ maxHeight: 240 }} nestedScrollEnabled>
+                {(['all', ...COLIS_STATUSES] as const).map((filter) => {
+                  const isActive = statusFilter === filter;
+                  const count =
+                    filter === 'all'
+                      ? colisList.length
+                      : colisList.filter((c) => c.status === filter).length;
+                  const label = filter === 'all' ? 'Tous' : filter;
+                  return (
+                    <TouchableOpacity
+                      key={filter}
+                      style={[styles.dropdownItem, isActive && styles.dropdownItemActive]}
+                      onPress={() => {
+                        setStatusFilter(filter);
+                        setStatusMenuVisible(false);
+                      }}
+                    >
+                      <Text style={[styles.dropdownItemText, isActive && styles.dropdownItemTextActive]}>
+                        {label} ({count})
+                      </Text>
+                      {isActive && <Check size={14} color="#2563eb" strokeWidth={2.5} />}
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
             </View>
           )}
         </View>
@@ -609,6 +653,89 @@ export default function ColisPage({
           }
         }}
       />
+
+      {/* Bulk Status Update Modal */}
+      <Modal
+        visible={bulkStatusModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!bulkUpdating) setBulkStatusModalVisible(false);
+        }}
+      >
+        <View style={styles.bulkModalBackdrop}>
+          <View style={styles.bulkModalCard}>
+            <View style={styles.bulkModalHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.bulkModalTitle}>Changer le statut (Tous)</Text>
+                <Text style={styles.bulkModalSubtitle}>
+                  Appliquer à {filteredColis.length} colis affiché{filteredColis.length > 1 ? 's' : ''}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => !bulkUpdating && setBulkStatusModalVisible(false)}
+                style={styles.bulkModalCloseBtn}
+              >
+                <X size={18} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={{ maxHeight: 320 }} showsVerticalScrollIndicator={false}>
+              <View style={styles.bulkStatusGrid}>
+                {COLIS_STATUSES.map((st) => {
+                  const isSelected = selectedBulkStatus === st;
+                  const meta = getStatusMeta(st);
+                  return (
+                    <TouchableOpacity
+                      key={st}
+                      style={[
+                        styles.bulkStatusOption,
+                        isSelected && { borderColor: '#2563eb', backgroundColor: '#eff6ff' },
+                      ]}
+                      onPress={() => setSelectedBulkStatus(st)}
+                      activeOpacity={0.8}
+                    >
+                      <View style={[styles.bulkStatusDot, { backgroundColor: meta.text }]} />
+                      <Text
+                        style={[
+                          styles.bulkStatusOptionText,
+                          isSelected && { color: '#1d4ed8', fontWeight: '700' },
+                        ]}
+                      >
+                        {st}
+                      </Text>
+                      {isSelected && <Check size={15} color="#2563eb" strokeWidth={2.5} />}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </ScrollView>
+
+            <View style={styles.bulkModalActions}>
+              <TouchableOpacity
+                style={styles.bulkCancelBtn}
+                disabled={bulkUpdating}
+                onPress={() => setBulkStatusModalVisible(false)}
+              >
+                <Text style={styles.bulkCancelBtnText}>Annuler</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.bulkApplyBtn, bulkUpdating && { opacity: 0.7 }]}
+                disabled={bulkUpdating}
+                onPress={handleBulkStatusApply}
+              >
+                {bulkUpdating ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.bulkApplyBtnText}>
+                    Appliquer ({filteredColis.length})
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -1073,4 +1200,113 @@ deleteActionText: {
   fontWeight: '600',
   marginLeft: 6,
 },
+  bulkStatusButton: {
+    backgroundColor: '#eff6ff',
+    borderWidth: 1,
+    borderColor: '#bfdbfe',
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  bulkStatusButtonText: {
+    color: '#1d4ed8',
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  bulkModalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  bulkModalCard: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 18,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 10,
+  },
+  bulkModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  bulkModalTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  bulkModalSubtitle: {
+    fontSize: 12,
+    color: '#64748b',
+    marginTop: 2,
+  },
+  bulkModalCloseBtn: {
+    padding: 6,
+    borderRadius: 8,
+    backgroundColor: '#f1f5f9',
+  },
+  bulkStatusGrid: {
+    gap: 8,
+    marginBottom: 14,
+  },
+  bulkStatusOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    backgroundColor: '#f8fafc',
+  },
+  bulkStatusDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginRight: 10,
+  },
+  bulkStatusOptionText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  bulkModalActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+  },
+  bulkCancelBtn: {
+    flex: 1,
+    paddingVertical: 11,
+    borderRadius: 10,
+    backgroundColor: '#f1f5f9',
+    alignItems: 'center',
+  },
+  bulkCancelBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  bulkApplyBtn: {
+    flex: 1,
+    paddingVertical: 11,
+    borderRadius: 10,
+    backgroundColor: '#2563eb',
+    alignItems: 'center',
+  },
+  bulkApplyBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
 });

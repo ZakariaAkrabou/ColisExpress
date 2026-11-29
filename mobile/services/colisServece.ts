@@ -49,6 +49,14 @@ interface DeleteResponse {
   deletedCount?: number;
 }
 
+interface BulkStatusApiResponse {
+  message: string;
+  matchedCount: number;
+  modifiedCount: number;
+  status: Colis['status'];
+  colis: ColisApiResponse[];
+}
+
 const API_BASE_URL = (process.env.EXPO_PUBLIC_API_URL || '').replace(/\/api\/?$/, '');
 const DEFAULT_PARCEL_IMAGE = 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?w=500';
 
@@ -186,4 +194,20 @@ export const deleteColisBulk = async (
 export const deleteAllColis = async (): Promise<number> => {
   const response = await api.delete<DeleteResponse>('/colis/all');
   return response.data.deletedCount || 0;
+};
+
+export const updateColisStatusBulk = async (
+  ids: string[],
+  status: Colis['status']
+): Promise<{ matchedCount: number; modifiedCount: number; colis: Colis[] }> => {
+  const response = await api.patch<BulkStatusApiResponse>('/colis/bulk/status', {
+    ids,
+    status,
+  });
+
+  return {
+    matchedCount: response.data.matchedCount ?? 0,
+    modifiedCount: response.data.modifiedCount ?? 0,
+    colis: (response.data.colis || []).map(normalizeColis),
+  };
 };

@@ -13,6 +13,9 @@ router.get('/', ColisController.getAllColis);
 // Track by ObjectId OR ncommand — must be before /:id to avoid clash
 router.get('/track/:query', ColisController.trackColis);
 
+router.patch('/bulk/status', ColisController.updateStatusBulk);
+router.put('/bulk/status', ColisController.updateStatusBulk);
+
 router.delete('/bulk', ColisController.deleteColisBulk);
 router.delete('/all', ColisController.deleteAllColis);
 

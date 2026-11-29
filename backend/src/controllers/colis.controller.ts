@@ -225,6 +225,57 @@ const image = req.file
   }
 
   /**
+   * PATCH/PUT /colis/bulk/status
+   * Update status for multiple colis by IDs
+   */
+  static async updateStatusBulk(req: Request, res: Response): Promise<void> {
+    try {
+      const { ids, status } = req.body ?? {};
+
+      if (!ids || !Array.isArray(ids) || ids.length === 0) {
+        res.status(400).json({
+          message: 'ids must be a non-empty array of MongoDB ObjectIds',
+        });
+        return;
+      }
+
+      if (!status || typeof status !== 'string') {
+        res.status(400).json({ message: 'status is required' });
+        return;
+      }
+
+      const result = await ColisService.updateStatusBulk(ids, status as any);
+
+      if (result.matchedCount === 0) {
+        res.status(404).json({ message: 'No matching colis found' });
+        return;
+      }
+
+      res.status(200).json({
+        message: `${result.modifiedCount} colis status updated to '${status}'`,
+        matchedCount: result.matchedCount,
+        modifiedCount: result.modifiedCount,
+        status,
+        colis: result.colis,
+      });
+    } catch (error: any) {
+      if (
+        error.message?.includes('Invalid colis ID') ||
+        error.message?.includes('ids must be') ||
+        error.message?.includes('Invalid status value') ||
+        error.name === 'ValidationError' ||
+        error.name === 'CastError'
+      ) {
+        res.status(400).json({ message: error.message });
+        return;
+      }
+
+      console.error('Bulk Update Status Error:', error);
+      res.status(500).json({ message: 'Internal server error' });
+    }
+  }
+
+  /**
    * DELETE /colis/bulk
    * Delete multiple colis by IDs
    */
@@ -312,6 +363,7 @@ const image = req.file
   static getById = ColisController.getColisById;
   static track = ColisController.trackColis;
   static update = ColisController.updateColis;
+  static bulkUpdateStatus = ColisController.updateStatusBulk;
   static delete = ColisController.deleteColis;
   static deleteBulk = ColisController.deleteColisBulk;
   static deleteAll = ColisController.deleteAllColis;

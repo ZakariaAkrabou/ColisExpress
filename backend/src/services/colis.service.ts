@@ -465,12 +465,9 @@ export class ColisService {
   }
 
   /**
-   * Delete multiple Colis by array of MongoDB IDs
-   * After deleting:
-   * - Renumber all remaining command documents sequentially starting from 1.
-   * - Recalculate each ncommand using its own quantity.
+   * Validate a non-empty array of MongoDB ObjectIds and return deduplicated IDs.
    */
-  static async deleteColisBulk(ids: string[]): Promise<number> {
+  private static validateObjectIds(ids: string[]): string[] {
     if (!Array.isArray(ids) || ids.length === 0) {
       throw new Error('ids must be a non-empty array of MongoDB ObjectIds');
     }
@@ -481,15 +478,58 @@ export class ColisService {
       }
     }
 
+    return Array.from(new Set(ids));
+  }
+
+  /**
+   * Delete multiple Colis by array of MongoDB IDs
+   * After deleting:
+   * - Renumber all remaining command documents sequentially starting from 1.
+   * - Recalculate each ncommand using its own quantity.
+   */
+  static async deleteColisBulk(ids: string[]): Promise<number> {
+    const uniqueIds = ColisService.validateObjectIds(ids);
+
     return await ColisService.withTransaction(async (session) => {
       const opts = session ? { session } : {};
-      const result = await Colis.deleteMany({ _id: { $in: ids } }, opts);
+      const result = await Colis.deleteMany({ _id: { $in: uniqueIds } }, opts);
       const deletedCount = result.deletedCount || 0;
 
       await ColisService.renumberRemaining(session);
 
       return deletedCount;
     });
+  }
+
+  /**
+   * Update the status of multiple Colis by array of MongoDB IDs
+   */
+  static async updateStatusBulk(
+    ids: string[],
+    status: ColisStatus
+  ): Promise<{ matchedCount: number; modifiedCount: number; colis: IColis[] }> {
+    const uniqueIds = ColisService.validateObjectIds(ids);
+
+    if (!status || !COLIS_STATUSES.includes(status)) {
+      throw new Error(`Invalid status value. Allowed values: ${COLIS_STATUSES.join(', ')}`);
+    }
+
+    const result = await Colis.updateMany(
+      { _id: { $in: uniqueIds } },
+      { $set: { status } },
+      { runValidators: true }
+    );
+
+    const updatedColis = await Colis.find({ _id: { $in: uniqueIds } }).sort({
+      orderInCommand: 1,
+      createdAt: -1,
+    });
+
+    return {
+      matchedCount: result.matchedCount ?? 0,
+      modifiedCount: result.modifiedCount ?? 0,
+      colis: updatedColis,
+    };
   }
 
   /**
@@ -541,6 +581,7 @@ export class ColisService {
   static getById = ColisService.getColisById;
   static track = ColisService.trackColis;
   static update = ColisService.updateColis;
+  static bulkUpdateStatus = ColisService.updateStatusBulk;
   static delete = ColisService.deleteColis;
   static deleteBulk = ColisService.deleteColisBulk;
   static deleteAll = ColisService.deleteAllColis;

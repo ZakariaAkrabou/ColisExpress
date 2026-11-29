@@ -6,6 +6,7 @@ import {
   getColis,
   createColis,
   updateColis,
+  updateColisStatusBulk,
   deleteColis,
   deleteColisBulk,
   deleteAllColis,
@@ -98,6 +99,34 @@ export const useColis = () => {
     []
   );
 
+  const modifyColisStatusBulk = useCallback(
+    async (ids: string[], status: Colis['status']) => {
+      try {
+        setError(null);
+
+        const result = await updateColisStatusBulk(ids, status);
+        const updatedMap = new Map(result.colis.map((item) => [item.id, item]));
+
+        setColis((previous) =>
+          previous.map((item) => updatedMap.get(item.id) ?? item)
+        );
+
+        return result;
+      } catch (err: any) {
+        const message =
+          err?.response?.data?.message ||
+          err?.message ||
+          'Failed to update status for selected colis';
+
+        setError(message);
+        console.error('Bulk Update Status Error:', err);
+
+        throw err;
+      }
+    },
+    []
+  );
+
   const removeColis = useCallback(async (id: string) => {
     try {
       setError(null);
@@ -178,6 +207,7 @@ export const useColis = () => {
     fetchColis,
     addColis,
     modifyColis,
+    modifyColisStatusBulk,
     removeColis,
     removeColisBulk,
     removeAllColis,

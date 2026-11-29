@@ -23,27 +23,24 @@ export const TrackingProgress: React.FC<TrackingProgressProps> = ({
             {t.progressTitle}
           </h3>
           <span
-            className={`text-xs font-bold px-3 py-1 rounded-full ${
-              isCancelled
-                ? 'text-[#D90429] bg-[#D90429]/10'
-                : 'text-amber-700 bg-amber-500/15'
-            }`}
+            className={`text-xs font-bold px-3 py-1 rounded-full ${isCancelled
+              ? 'text-[#D90429] bg-[#D90429]/10'
+              : 'text-amber-700 bg-amber-500/15'
+              }`}
           >
             {parcel.statusText[lang]}
           </span>
         </div>
 
         <div
-          className={`rounded-2xl border p-5 flex items-center gap-4 ${
-            isCancelled
-              ? 'bg-[#D90429]/5 border-[#D90429]/25 text-[#D90429]'
-              : 'bg-amber-50 border-amber-200 text-amber-800'
-          }`}
+          className={`rounded-2xl border p-5 flex items-center gap-4 ${isCancelled
+            ? 'bg-[#D90429]/5 border-[#D90429]/25 text-[#D90429]'
+            : 'bg-amber-50 border-amber-200 text-amber-800'
+            }`}
         >
           <div
-            className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
-              isCancelled ? 'bg-[#D90429]/10' : 'bg-amber-500/15'
-            }`}
+            className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${isCancelled ? 'bg-[#D90429]/10' : 'bg-amber-500/15'
+              }`}
           >
             {isCancelled ? (
               <XCircle className="w-6 h-6" />
@@ -85,11 +82,10 @@ export const TrackingProgress: React.FC<TrackingProgressProps> = ({
       <div className="relative">
         <div className="hidden sm:block absolute top-5 left-0 right-0 h-1 bg-slate-100 rounded-full mx-8">
           <div
-            className={`h-full rounded-full transition-all duration-700 ease-out ${
-              parcel.isDelivered
-                ? 'bg-[#007A3D]'
-                : 'bg-gradient-to-r from-[#001B5E] to-[#D90429]'
-            }`}
+            className={`h-full rounded-full transition-all duration-700 ease-out ${parcel.isDelivered
+              ? 'bg-[#007A3D]'
+              : 'bg-gradient-to-r from-[#001B5E] to-[#D90429]'
+              }`}
             style={{ width: `${progressPercent}%` }}
           />
         </div>
