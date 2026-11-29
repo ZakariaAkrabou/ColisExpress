@@ -1,5 +1,5 @@
 
-import api from './api';
+import { api } from './api';
 import type { Client } from '../app/client/clientPage';
 
 export interface ClientInput {

@@ -108,7 +108,7 @@ export default function CreateClientScreen({
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <StatusBar barStyle="light-content" backgroundColor="#1d4ed8" />
+      <StatusBar barStyle="light-content" />
 
       <View style={styles.headerWrapper}>
         <View style={styles.headerTop}>

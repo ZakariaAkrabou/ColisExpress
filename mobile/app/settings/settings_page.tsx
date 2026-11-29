@@ -38,6 +38,7 @@ import {
   Phone,
   Database,
   RefreshCw,
+  Users,
 } from 'lucide-react-native';
 import Svg, { Path } from 'react-native-svg';
 import { MoroccoFlagBadge, FranceFlagBadge } from '../../components/common/Icons';
@@ -47,6 +48,7 @@ import { INITIAL_COLIS, INITIAL_CLIENTS } from '../../services/mockData';
 import { logout } from '../../features/auth/auth.api';
 import { storage } from '../../services/storage';
 import * as SecureStore from 'expo-secure-store';
+import UserManagement from '../admin/userManagement';
 export interface UserProfile {
   name: string;
   email: string;
@@ -189,6 +191,11 @@ export default function SettingsPage({
   const [showConfirmPass, setShowConfirmPass] = useState(false);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [showUserManagement, setShowUserManagement] = useState(false);
+
+  const isAdmin =
+    (userProfile.role || '').toLowerCase().includes('admin') ||
+    userProfile.role === 'Administrateur Principal';
 
   // Export Modal States
   const [showExportModal, setShowExportModal] = useState(false);
@@ -527,6 +534,10 @@ export default function SettingsPage({
 
   const passStrength = getPasswordStrength(newPassword);
 
+  if (showUserManagement) {
+    return <UserManagement onBack={() => setShowUserManagement(false)} />;
+  }
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" />
@@ -613,51 +624,38 @@ export default function SettingsPage({
         </View>
 
         {/* ============================================================== */}
-        {/* 2. TRANSIT DIRECTION SECTION                                   */}
+        {/* 2. USER MANAGEMENT SECTION (ADMIN ONLY)                       */}
         {/* ============================================================== */}
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Ligne & Trajet Actif</Text>
-
-          <View style={styles.routeItem}>
-            <View style={styles.routeInfoLeft}>
-              <View style={styles.flagsRow}>
-                {direction === 'MA_TO_FR' ? (
-                  <>
-                    <MoroccoFlagBadge size={22} />
-                    <Text style={styles.routeArrow}>➔</Text>
-                    <FranceFlagBadge size={22} />
-                  </>
-                ) : (
-                  <>
-                    <FranceFlagBadge size={22} />
-                    <Text style={styles.routeArrow}>➔</Text>
-                    <MoroccoFlagBadge size={22} />
-                  </>
-                )}
-              </View>
-              <View style={{ marginLeft: 10 }}>
-                <Text style={styles.routeTitle}>
-                  {direction === 'MA_TO_FR' ? 'Maroc ➔ France' : 'France ➔ Maroc'}
-                </Text>
-                <Text style={styles.routeSubtitle}>Ligne d’expédition active</Text>
+        {isAdmin && (
+          <View style={styles.sectionCard}>
+            <View style={styles.sectionHeaderRow}>
+              <Text style={styles.sectionTitle}>Administration</Text>
+              <View style={styles.adminSectionBadge}>
+                <Shield size={12} color="#4F46E5" style={{ marginRight: 4 }} />
+                <Text style={styles.adminSectionBadgeText}>Accès Admin</Text>
               </View>
             </View>
 
             <TouchableOpacity
-              style={styles.swapBtn}
-              onPress={handleToggleDirection}
+              style={styles.adminNavBtn}
+              onPress={() => setShowUserManagement(true)}
               activeOpacity={0.8}
             >
-              <ArrowLeftRight
-                size={14}
-                color="#2563eb"
-                strokeWidth={2.4}
-                style={{ marginRight: 5 }}
-              />
-              <Text style={styles.swapBtnText}>Inverser</Text>
+              <View style={styles.adminNavLeft}>
+                <View style={styles.adminNavIconWrapper}>
+                  <Users size={22} color="#2563EB" strokeWidth={2.2} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.adminNavTitle}>Gestion des utilisateurs</Text>
+                  <Text style={styles.adminNavSub}>
+                    Gérer les comptes opérateurs et ramasseurs
+                  </Text>
+                </View>
+              </View>
+              <ChevronRight size={20} color="#2563EB" />
             </TouchableOpacity>
           </View>
-        </View>
+        )}
 
         {/* ============================================================== */}
         {/* 3. GOOGLE DRIVE CLOUD BACKUP                                   */}
@@ -2011,5 +2009,58 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '700',
+  },
+  adminSectionBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EEF2FF',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  adminSectionBadgeText: {
+    color: '#4F46E5',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  adminNavBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    padding: 14,
+    shadowColor: '#2563EB',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  adminNavLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    marginRight: 10,
+  },
+  adminNavIconWrapper: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  adminNavTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  adminNavSub: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
   },
 });

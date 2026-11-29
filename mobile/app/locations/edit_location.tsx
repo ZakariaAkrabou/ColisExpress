@@ -6,39 +6,60 @@ import {
   TouchableOpacity,
   StyleSheet,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
 
 import type { LocationCountry, LocationItem } from './locations_page';
+import { updateLocation } from '../../features/location/location.api';
 
 interface EditLocationPageProps {
   location: LocationItem;
   onClose: () => void;
-  onSave: (location: LocationItem) => void;
+  onSave: (location: LocationItem, originalId?: string) => void;
 }
 
 export default function EditLocationPage({ location, onClose, onSave }: EditLocationPageProps) {
   const [city, setCity] = useState(location.city);
   const [country, setCountry] = useState<LocationCountry>(location.country);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     setCity(location.city);
     setCountry(location.country);
   }, [location]);
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!city.trim()) {
-      Alert.alert('Missing city', 'Please enter a city name before saving.');
+      Alert.alert('Ville manquante', 'Veuillez saisir un nom de ville.');
       return;
     }
 
-    onSave({
-      ...location,
-      city: city.trim(),
-      country,
-    });
-    onClose();
+    try {
+      setLoading(true);
+      const backendCountry = country === 'france' ? 'France' : 'Maroc';
+      const response = await updateLocation(location.id, {
+        name: city.trim(),
+        country: backendCountry,
+      });
+
+      const updated: LocationItem = {
+        id: response.data?._id || location.id,
+        city: response.data?.name || city.trim(),
+        country,
+      };
+
+      onSave(updated, location.id);
+      onClose();
+    } catch (error: any) {
+      const message =
+        error?.response?.data?.message ||
+        (error instanceof Error ? error.message : 'Erreur lors de la mise à jour de la localisation.');
+      Alert.alert('Erreur', message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -77,8 +98,12 @@ export default function EditLocationPage({ location, onClose, onSave }: EditLoca
           </TouchableOpacity>
         </View>
 
-        <TouchableOpacity style={styles.saveButton} onPress={handleSubmit}>
-          <Text style={styles.saveButtonText}>Update location</Text>
+        <TouchableOpacity style={styles.saveButton} onPress={handleSubmit} disabled={loading}>
+          {loading ? (
+            <ActivityIndicator size="small" color="#111827" />
+          ) : (
+            <Text style={styles.saveButtonText}>Update location</Text>
+          )}
         </TouchableOpacity>
       </View>
     </SafeAreaView>

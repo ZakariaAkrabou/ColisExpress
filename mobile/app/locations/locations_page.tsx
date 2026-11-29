@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,9 @@ import {
   ScrollView,
   StyleSheet,
   Alert,
+  ActivityIndicator,
+  RefreshControl,
+  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MapPin, Plus, Search, Trash2, Edit3, X } from 'lucide-react-native';
@@ -14,6 +17,7 @@ import { MoroccoFlagBadge, FranceFlagBadge } from '../../components/common/Icons
 
 import AddLocationPage from './add_location';
 import EditLocationPage from './edit_location';
+import { getLocations, deleteLocation } from '../../features/location/location.api';
 
 export type LocationCountry = 'morocco' | 'france';
 
@@ -42,6 +46,47 @@ export default function LocationsPage() {
   const [search, setSearch] = useState('');
   const [showAddPage, setShowAddPage] = useState(false);
   const [editingLocation, setEditingLocation] = useState<LocationItem | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const fetchLocations = async () => {
+    try {
+      setLoading(true);
+      const [marocData, franceData] = await Promise.all([
+        getLocations('Maroc'),
+        getLocations('France'),
+      ]);
+
+      const mapped: LocationItem[] = [
+        ...marocData.map((loc) => ({
+          id: loc._id,
+          city: loc.name,
+          country: 'morocco' as LocationCountry,
+        })),
+        ...franceData.map((loc) => ({
+          id: loc._id,
+          city: loc.name,
+          country: 'france' as LocationCountry,
+        })),
+      ];
+
+      setLocations(mapped);
+    } catch (err: any) {
+      console.warn('Failed to fetch locations from API:', err?.response?.data || err?.message || err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchLocations();
+  }, []);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await fetchLocations();
+    setRefreshing(false);
+  };
 
   const filteredLocations = useMemo(() => {
     return locations.filter((location) => {
@@ -58,21 +103,44 @@ export default function LocationsPage() {
     setLocations((prev) => [newLocation, ...prev]);
   };
 
-  const handleSaveEdit = (updatedLocation: LocationItem) => {
+  const handleSaveEdit = (updatedLocation: LocationItem, originalId?: string) => {
+    const targetId = originalId || updatedLocation.id;
     setLocations((prev) =>
-      prev.map((location) => (location.id === updatedLocation.id ? updatedLocation : location))
+      prev.map((location) => (location.id === targetId ? updatedLocation : location))
     );
   };
 
   const handleDeleteLocation = (id: string) => {
-    Alert.alert('Supprimer la localisation', 'Voulez-vous vraiment supprimer cette ville ?', [
-      { text: 'Annuler', style: 'cancel' },
-      {
-        text: 'Supprimer',
-        style: 'destructive',
-        onPress: () => setLocations((prev) => prev.filter((location) => location.id !== id)),
-      },
-    ]);
+    const performDelete = async () => {
+      try {
+        await deleteLocation(id);
+        setLocations((prev) => prev.filter((location) => location.id !== id));
+      } catch (error: any) {
+        const message =
+          error?.response?.data?.message ||
+          (error instanceof Error ? error.message : 'Erreur lors de la suppression de la ville.');
+        Alert.alert('Erreur', message);
+      }
+    };
+
+    if (Platform.OS === 'web') {
+      const confirmed =
+        typeof window !== 'undefined' && typeof window.confirm === 'function'
+          ? window.confirm('Voulez-vous vraiment supprimer cette ville ?')
+          : true;
+      if (confirmed) {
+        performDelete();
+      }
+    } else {
+      Alert.alert('Supprimer la localisation', 'Voulez-vous vraiment supprimer cette ville ?', [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Supprimer',
+          style: 'destructive',
+          onPress: performDelete,
+        },
+      ]);
+    }
   };
 
   return (
@@ -142,8 +210,20 @@ export default function LocationsPage() {
       </View>
 
       {/* Locations List */}
-      <ScrollView style={styles.list} showsVerticalScrollIndicator={false} contentContainerStyle={styles.listContent}>
-        {filteredLocations.length === 0 ? (
+      <ScrollView
+        style={styles.list}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.listContent}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#2563eb']} />
+        }
+      >
+        {loading && !refreshing && locations.length === 0 ? (
+          <View style={styles.emptyState}>
+            <ActivityIndicator size="large" color="#2563eb" />
+            <Text style={styles.emptyText}>Chargement des localisations...</Text>
+          </View>
+        ) : filteredLocations.length === 0 ? (
           <View style={styles.emptyState}>
             <MapPin size={40} color="#cbd5e1" strokeWidth={1.5} />
             <Text style={styles.emptyText}>Aucune localisation trouvée</Text>
@@ -200,8 +280,8 @@ export default function LocationsPage() {
         <EditLocationPage
           location={editingLocation}
           onClose={() => setEditingLocation(null)}
-          onSave={(updated) => {
-            handleSaveEdit(updated);
+          onSave={(updated, originalId) => {
+            handleSaveEdit(updated, originalId);
             setEditingLocation(null);
           }}
         />
