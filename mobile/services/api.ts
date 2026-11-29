@@ -10,6 +10,7 @@ export const api = axios.create({
 
 api.interceptors.request.use(
   async (config) => {
+    console.log('[api] request interceptor start');
     try {
       const token = await storage.getToken();
       if (token) {

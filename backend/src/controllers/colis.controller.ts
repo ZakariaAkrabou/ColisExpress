@@ -10,6 +10,8 @@ export class ColisController {
    */
   static async createColis(req: Request, res: Response): Promise<void> {
     try {
+      const body = req.body ?? {};
+
       const {
         senderName,
         senderPhone,
@@ -25,10 +27,13 @@ export class ColisController {
         status,
         date,
         description,
-        image,
         direction,
-      } = req.body;
+      } = body;
 
+const image = req.file
+  ? `/uploads/${req.file.filename}`
+  : req.body.image;
+        
       if (!senderName || !senderPhone || !receiverName || !receiverPhone || !fromCity || !toCity || weight === undefined || price === undefined) {
         res.status(400).json({
           message: 'Sender name, sender phone, receiver name, receiver phone, departure city, destination city, weight, and price are required',
@@ -150,7 +155,12 @@ export class ColisController {
         return;
       }
 
-      const colis = await ColisService.updateColis(id as string, req.body);
+      const updatePayload = {
+        ...(req.body ?? {}),
+        ...(req.file ? { image: `/uploads/${req.file.filename}` } : {}),
+      };
+
+      const colis = await ColisService.updateColis(id as string, updatePayload);
 
       res.status(200).json({
         message: 'Colis updated successfully',
@@ -215,6 +225,57 @@ export class ColisController {
   }
 
   /**
+   * PATCH/PUT /colis/bulk/status
+   * Update status for multiple colis by IDs
+   */
+  static async updateStatusBulk(req: Request, res: Response): Promise<void> {
+    try {
+      const { ids, status } = req.body ?? {};
+
+      if (!ids || !Array.isArray(ids) || ids.length === 0) {
+        res.status(400).json({
+          message: 'ids must be a non-empty array of MongoDB ObjectIds',
+        });
+        return;
+      }
+
+      if (!status || typeof status !== 'string') {
+        res.status(400).json({ message: 'status is required' });
+        return;
+      }
+
+      const result = await ColisService.updateStatusBulk(ids, status as any);
+
+      if (result.matchedCount === 0) {
+        res.status(404).json({ message: 'No matching colis found' });
+        return;
+      }
+
+      res.status(200).json({
+        message: `${result.modifiedCount} colis status updated to '${status}'`,
+        matchedCount: result.matchedCount,
+        modifiedCount: result.modifiedCount,
+        status,
+        colis: result.colis,
+      });
+    } catch (error: any) {
+      if (
+        error.message?.includes('Invalid colis ID') ||
+        error.message?.includes('ids must be') ||
+        error.message?.includes('Invalid status value') ||
+        error.name === 'ValidationError' ||
+        error.name === 'CastError'
+      ) {
+        res.status(400).json({ message: error.message });
+        return;
+      }
+
+      console.error('Bulk Update Status Error:', error);
+      res.status(500).json({ message: 'Internal server error' });
+    }
+  }
+
+  /**
    * DELETE /colis/bulk
    * Delete multiple colis by IDs
    */
@@ -268,11 +329,41 @@ export class ColisController {
     }
   }
 
+  /**
+   * GET /colis/track/:query
+   * Find a colis by its MongoDB ObjectId OR its ncommand string.
+   * Returns 200 + { colis } on hit, 404 when not found.
+   */
+  static async trackColis(req: Request, res: Response): Promise<void> {
+    try {
+      const query = req.params.query as string;
+
+      if (!query || !query.trim()) {
+        res.status(400).json({ message: 'Tracking query is required' });
+        return;
+      }
+
+      const colis = await ColisService.trackColis(query);
+
+      if (!colis) {
+        res.status(404).json({ message: 'Colis not found' });
+        return;
+      }
+
+      res.status(200).json({ message: 'Colis found', colis });
+    } catch (error: any) {
+      console.error('Track Colis Error:', error);
+      res.status(500).json({ message: 'Internal server error' });
+    }
+  }
+
   // Method aliases
   static create = ColisController.createColis;
   static getAll = ColisController.getAllColis;
   static getById = ColisController.getColisById;
+  static track = ColisController.trackColis;
   static update = ColisController.updateColis;
+  static bulkUpdateStatus = ColisController.updateStatusBulk;
   static delete = ColisController.deleteColis;
   static deleteBulk = ColisController.deleteColisBulk;
   static deleteAll = ColisController.deleteAllColis;

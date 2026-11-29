@@ -1,6 +1,6 @@
 //colis.service.ts
 import mongoose, { ClientSession } from 'mongoose';
-import Colis, { IColis } from '../models/colis.model';
+import Colis, { COLIS_STATUSES, ColisStatus, IColis } from '../models/colis.model';
 import Counter from '../models/counter.model';
 
 export interface CreateColisDTO {
@@ -17,7 +17,7 @@ export interface CreateColisDTO {
   ncommand?: string;
   isPaid?: boolean;
   isADomicile?: boolean;
-  status?: 'pending' | 'in_transit' | 'delivered';
+  status?: ColisStatus;
   date?: string;
   description?: string;
   image?: string;
@@ -38,7 +38,7 @@ export interface UpdateColisDTO {
   ncommand?: string;
   isPaid?: boolean;
   isADomicile?: boolean;
-  status?: 'pending' | 'in_transit' | 'delivered';
+  status?: ColisStatus;
   date?: string;
   description?: string;
   image?: string;
@@ -200,7 +200,7 @@ export class ColisService {
       quantity = 1,
       isPaid = true,
       isADomicile = true,
-      status = 'pending',
+      status = 'Ramassé',
       date,
       description,
       image,
@@ -262,7 +262,7 @@ export class ColisService {
       ncommand: generatedNCommand,
       isPaid: Boolean(isPaid),
       isADomicile: Boolean(isADomicile),
-      status: status || 'pending',
+      status: status || 'Ramassé',
       date: date?.trim() || new Date().toLocaleDateString('fr-FR'),
       description: description?.trim() || '',
       image: image?.trim(),
@@ -310,6 +310,10 @@ export class ColisService {
     const existingColis = await Colis.findById(id);
     if (!existingColis) {
       throw new Error('Colis not found');
+    }
+
+    if (!data || typeof data !== 'object') {
+      throw new Error('At least one field must be provided to update');
     }
 
     const updateData: Partial<IColis> = {};
@@ -381,15 +385,21 @@ export class ColisService {
     // Note: orderInCommand and ncommand sent from client are ignored to prevent tampering
 
     if (data.isPaid !== undefined) {
-      updateData.isPaid = Boolean(data.isPaid);
+      updateData.isPaid =
+        typeof data.isPaid === 'string'
+          ? (data.isPaid as string).toLowerCase() === 'true'
+          : Boolean(data.isPaid);
     }
 
     if (data.isADomicile !== undefined) {
-      updateData.isADomicile = Boolean(data.isADomicile);
+      updateData.isADomicile =
+        typeof data.isADomicile === 'string'
+          ? (data.isADomicile as string).toLowerCase() === 'true'
+          : Boolean(data.isADomicile);
     }
 
     if (data.status !== undefined) {
-      if (!['pending', 'in_transit', 'delivered'].includes(data.status)) {
+      if (!COLIS_STATUSES.includes(data.status)) {
         throw new Error('Invalid status value');
       }
       updateData.status = data.status;
@@ -455,12 +465,9 @@ export class ColisService {
   }
 
   /**
-   * Delete multiple Colis by array of MongoDB IDs
-   * After deleting:
-   * - Renumber all remaining command documents sequentially starting from 1.
-   * - Recalculate each ncommand using its own quantity.
+   * Validate a non-empty array of MongoDB ObjectIds and return deduplicated IDs.
    */
-  static async deleteColisBulk(ids: string[]): Promise<number> {
+  private static validateObjectIds(ids: string[]): string[] {
     if (!Array.isArray(ids) || ids.length === 0) {
       throw new Error('ids must be a non-empty array of MongoDB ObjectIds');
     }
@@ -471,15 +478,58 @@ export class ColisService {
       }
     }
 
+    return Array.from(new Set(ids));
+  }
+
+  /**
+   * Delete multiple Colis by array of MongoDB IDs
+   * After deleting:
+   * - Renumber all remaining command documents sequentially starting from 1.
+   * - Recalculate each ncommand using its own quantity.
+   */
+  static async deleteColisBulk(ids: string[]): Promise<number> {
+    const uniqueIds = ColisService.validateObjectIds(ids);
+
     return await ColisService.withTransaction(async (session) => {
       const opts = session ? { session } : {};
-      const result = await Colis.deleteMany({ _id: { $in: ids } }, opts);
+      const result = await Colis.deleteMany({ _id: { $in: uniqueIds } }, opts);
       const deletedCount = result.deletedCount || 0;
 
       await ColisService.renumberRemaining(session);
 
       return deletedCount;
     });
+  }
+
+  /**
+   * Update the status of multiple Colis by array of MongoDB IDs
+   */
+  static async updateStatusBulk(
+    ids: string[],
+    status: ColisStatus
+  ): Promise<{ matchedCount: number; modifiedCount: number; colis: IColis[] }> {
+    const uniqueIds = ColisService.validateObjectIds(ids);
+
+    if (!status || !COLIS_STATUSES.includes(status)) {
+      throw new Error(`Invalid status value. Allowed values: ${COLIS_STATUSES.join(', ')}`);
+    }
+
+    const result = await Colis.updateMany(
+      { _id: { $in: uniqueIds } },
+      { $set: { status } },
+      { runValidators: true }
+    );
+
+    const updatedColis = await Colis.find({ _id: { $in: uniqueIds } }).sort({
+      orderInCommand: 1,
+      createdAt: -1,
+    });
+
+    return {
+      matchedCount: result.matchedCount ?? 0,
+      modifiedCount: result.modifiedCount ?? 0,
+      colis: updatedColis,
+    };
   }
 
   /**
@@ -502,11 +552,36 @@ export class ColisService {
     });
   }
 
+  /**
+   * Track a colis by its MongoDB ObjectId OR its ncommand string.
+   * Returns the matching document or null when not found.
+   */
+  static async trackColis(query: string): Promise<IColis | null> {
+    if (!query || !query.trim()) return null;
+
+    const trimmed = query.trim();
+
+    // 1. Try exact MongoDB ObjectId
+    if (mongoose.Types.ObjectId.isValid(trimmed) && trimmed.length === 24) {
+      const byId = await Colis.findById(trimmed).lean();
+      if (byId) return byId as IColis;
+    }
+
+    // 2. Try exact ncommand match (case-insensitive)
+    const byNCommand = await Colis.findOne({
+      ncommand: { $regex: `^${trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' },
+    }).lean();
+
+    return (byNCommand as IColis) ?? null;
+  }
+
   // Method aliases
   static create = ColisService.createColis;
   static getAll = ColisService.getAllColis;
   static getById = ColisService.getColisById;
+  static track = ColisService.trackColis;
   static update = ColisService.updateColis;
+  static bulkUpdateStatus = ColisService.updateStatusBulk;
   static delete = ColisService.deleteColis;
   static deleteBulk = ColisService.deleteColisBulk;
   static deleteAll = ColisService.deleteAllColis;
