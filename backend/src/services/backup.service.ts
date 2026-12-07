@@ -14,18 +14,34 @@ import { Readable } from 'stream';
 
 export class BackupService {
 
-  static async getAuthUrl(userId: string) {
+  static async getAuthUrl(userId: string, returnUrl?: string) {
     const oauth2Client = createOAuthClient();
 
+    // state = "<userId>" or "<userId>.<base64url(returnUrl)>" for the mobile app
+    const state = returnUrl
+      ? `${userId}.${Buffer.from(returnUrl, 'utf8').toString('base64url')}`
+      : userId;
 
     const url = oauth2Client.generateAuthUrl({
       access_type: 'offline',
-      prompt: 'consent',
+      prompt: 'select_account consent',
       scope: SCOPES,
-      state: userId,
+      state,
     });
 
     return url;
+  }
+
+  static parseState(state: string): { userId: string; returnUrl?: string } {
+    const dot = state.indexOf('.');
+    if (dot === -1) return { userId: state };
+    const userId = state.slice(0, dot);
+    try {
+      const returnUrl = Buffer.from(state.slice(dot + 1), 'base64url').toString('utf8');
+      return { userId, returnUrl };
+    } catch {
+      return { userId };
+    }
   }
 
 

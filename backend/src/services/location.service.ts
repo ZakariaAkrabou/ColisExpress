@@ -22,4 +22,18 @@ export class LocationService {
         if (!location) throw new Error('Location not found');
         return location;
     }
+
+    static async updateLocation(id: string, name: string, country: 'Maroc' | 'France') {
+        const existing = await Location.findOne({ name, country, _id: { $ne: id } });
+        if (existing) {
+            throw new Error(`City "${name}" already exists in ${country}`);
+        }
+        const location = await Location.findByIdAndUpdate(
+            id,
+            { name, country },
+            { new: true }
+        );
+        if (!location) throw new Error('Location not found');
+        return location;
+    }
 }

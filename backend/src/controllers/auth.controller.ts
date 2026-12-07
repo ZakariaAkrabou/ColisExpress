@@ -28,6 +28,25 @@ export class AuthController {
     }
   }
 
+  /** Logged-in user's own info (read-only; any role). */
+  static async me(req: Request, res: Response): Promise<void> {
+    const user = (req as any).user;
+    if (!user) {
+      res.status(401).json({ message: 'Unauthorized' });
+      return;
+    }
+    res.status(200).json({
+      data: {
+        id: user._id.toString(),
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        isActive: user.isActive,
+        createdAt: user.createdAt,
+      },
+    });
+  }
+
   static async logout(req: Request, res: Response): Promise<void> {
     try {
       const userId = (req as any).user?.id;

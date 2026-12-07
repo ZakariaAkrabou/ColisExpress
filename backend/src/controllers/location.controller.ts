@@ -55,4 +55,29 @@ export class LocationController {
             res.status(500).json({ message: 'Server error', error: error.message });
         }
     }
+
+    static async update(req: Request, res: Response): Promise<void> {
+        try {
+            const id = req.params.id as string;
+            const { name, country } = req.body;
+
+            if (!name || !country) {
+                res.status(400).json({ message: 'Name and country are required' });
+                return;
+            }
+
+            const updated = await LocationService.updateLocation(id, name, country);
+            res.status(200).json({ message: 'City updated successfully', data: updated });
+        } catch (error: any) {
+            if (error.message.includes('already exists')) {
+                res.status(409).json({ message: error.message });
+                return;
+            }
+            if (error.message === 'Location not found') {
+                res.status(404).json({ message: error.message });
+                return;
+            }
+            res.status(500).json({ message: 'Server error', error: error.message });
+        }
+    }
 }

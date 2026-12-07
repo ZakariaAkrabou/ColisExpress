@@ -2,13 +2,28 @@ import { Request, Response } from 'express';
 import { AuthRequest } from '../middlewares/auth.middleware';
 import { BackupService } from '../services/backup.service';
 
+// Only app deep links may be used as OAuth return targets (no open redirect to websites)
+const isAllowedAppReturnUrl = (url: string): boolean =>
+    /^(colisexpress|exp|exps):\/\//i.test(url);
+
+const appendQuery = (url: string, params: Record<string, string>): string => {
+    const qs = new URLSearchParams(params).toString();
+    return `${url}${url.includes('?') ? '&' : '?'}${qs}`;
+};
+
 export class BackupController {
     static async getAuthUrl(req: AuthRequest, res: Response): Promise<void> {
         try {
 
             const adminId = req.user!.id.toString();
+            const returnUrl = typeof req.query.returnUrl === 'string' ? req.query.returnUrl : undefined;
 
-            const url = await BackupService.getAuthUrl(adminId);
+            if (returnUrl && !isAllowedAppReturnUrl(returnUrl)) {
+                res.status(400).json({ message: 'Invalid returnUrl' });
+                return;
+            }
+
+            const url = await BackupService.getAuthUrl(adminId, returnUrl);
             res.status(200).json({ authUrl: url });
         } catch (error: any) {
             res.status(500).json({ message: 'Error generating auth URL', error: error.message });
@@ -17,17 +32,28 @@ export class BackupController {
 
 
     static async googleCallback(req: Request, res: Response): Promise<void> {
-        try {
-            const { code, state } = req.query;
+        const { code, state } = req.query;
+        const { userId, returnUrl } = BackupService.parseState(typeof state === 'string' ? state : '');
+        const safeReturnUrl = returnUrl && isAllowedAppReturnUrl(returnUrl) ? returnUrl : undefined;
 
-            if (!code || typeof code !== 'string' || !state || typeof state !== 'string') {
-                res.status(400).json({ message: 'Missing code or state parameter' });
-                return;
+        try {
+            if (!code || typeof code !== 'string' || !userId) {
+                throw new Error(typeof req.query.error === 'string' ? req.query.error : 'Missing code or state parameter');
             }
 
-            const result = await BackupService.handleCallback(code, state);
+            const result = await BackupService.handleCallback(code, userId);
+
+            // Mobile flow: send the browser back into the app
+            if (safeReturnUrl) {
+                res.redirect(appendQuery(safeReturnUrl, { status: 'connected' }));
+                return;
+            }
             res.status(200).json(result);
         } catch (error: any) {
+            if (safeReturnUrl) {
+                res.redirect(appendQuery(safeReturnUrl, { status: 'error', message: error.message }));
+                return;
+            }
             res.status(500).json({ message: 'Error during Google callback', error: error.message });
         }
     }
