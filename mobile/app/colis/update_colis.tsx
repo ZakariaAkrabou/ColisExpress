@@ -29,6 +29,7 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import type { Colis } from '../../types/colis.types';
 import { getColisImage } from '../../services/colisServece';
+import { StatusSelect } from '../../components/common/StatusSelect';
 
 export interface UpdateColisProps {
   visible: boolean;
@@ -55,7 +56,7 @@ export default function UpdateColis({
   const [price, setPrice] = useState('');
   const [isPaid, setIsPaid] = useState<boolean>(true);
   const [isADomicile, setIsADomicile] = useState<boolean>(true);
-  const [status, setStatus] = useState<Colis['status']>('pending');
+  const [status, setStatus] = useState<Colis['status']>('Ramassé');
   const [description, setDescription] = useState('');
   const [image, setImage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -102,7 +103,7 @@ export default function UpdateColis({
       setPrice(colis.price ? String(colis.price) : '');
       setIsPaid(colis.isPaid !== undefined ? colis.isPaid : true);
       setIsADomicile(colis.isADomicile !== undefined ? colis.isADomicile : true);
-      setStatus(colis.status || 'pending');
+      setStatus(colis.status || 'Ramassé');
       setDescription(colis.description || '');
       setImage(colis.image || null);
     }
@@ -175,36 +176,11 @@ export default function UpdateColis({
               <Zap size={14} color="#1d4ed8" strokeWidth={2.4} style={{ marginRight: 6 }} />
               <Text style={[styles.formSectionTitle, { marginBottom: 0 }]}>Statut de l'envoi</Text>
             </View>
-            <View style={styles.statusPickerRow}>
-              {(['pending', 'in_transit', 'delivered'] as const).map((st) => (
-                <TouchableOpacity
-                  key={st}
-                  style={[
-                    styles.statusChip,
-                    status === st && styles.statusChipActive,
-                    { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-                  ]}
-                  onPress={() => setStatus(st)}
-                  activeOpacity={0.8}
-                >
-                  {st === 'pending' ? (
-                    <Clock size={12} color={status === st ? '#FFFFFF' : '#b45309'} strokeWidth={2.4} style={{ marginRight: 4 }} />
-                  ) : st === 'in_transit' ? (
-                    <Truck size={12} color={status === st ? '#FFFFFF' : '#1d4ed8'} strokeWidth={2.4} style={{ marginRight: 4 }} />
-                  ) : (
-                    <CheckCircle2 size={12} color={status === st ? '#FFFFFF' : '#15803d'} strokeWidth={2.4} style={{ marginRight: 4 }} />
-                  )}
-                  <Text
-                    style={[
-                      styles.statusChipText,
-                      status === st && styles.statusChipActiveText,
-                    ]}
-                  >
-                    {st === 'pending' ? 'En attente' : st === 'in_transit' ? 'En transit' : 'Livré'}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+            <StatusSelect
+              value={status}
+              onChange={setStatus}
+              title="Statut de l'envoi"
+            />
 
             {/* Radio Buttons for Payment Status */}
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10, marginTop: 12 }}>

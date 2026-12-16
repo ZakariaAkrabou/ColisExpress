@@ -14,39 +14,48 @@ import {
 
 import type {
   Colis,
+  ColisDirection,
   CreateColisInput,
   UpdateColisInput,
   ColisFilters,
 } from '../types/colis.types';
 
-export const useColis = () => {
+export const useColis = (direction?: ColisDirection) => {
   const [colis, setColis] = useState<Colis[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchColis = useCallback(async (filters?: ColisFilters) => {
-    try {
-      setLoading(true);
-      setError(null);
+  const fetchColis = useCallback(
+    async (filters?: ColisFilters) => {
+      try {
+        setLoading(true);
+        setError(null);
 
-      const data = await getColis(filters);
-      setColis(data);
+        const mergedFilters: ColisFilters | undefined =
+          filters || direction
+            ? { ...(direction ? { direction } : {}), ...(filters || {}) }
+            : undefined;
 
-      return data;
-    } catch (err: any) {
-      const message =
-        err?.response?.data?.message ||
-        err?.message ||
-        'Failed to fetch colis';
+        const data = await getColis(mergedFilters);
+        setColis(data);
 
-      setError(message);
-      console.error('Fetch Colis Error:', err);
+        return data;
+      } catch (err: any) {
+        const message =
+          err?.response?.data?.message ||
+          err?.message ||
+          'Failed to fetch colis';
 
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+        setError(message);
+        console.error('Fetch Colis Error:', err);
+
+        throw err;
+      } finally {
+        setLoading(false);
+      }
+    },
+    [direction]
+  );
 
   const addColis = useCallback(async (data: CreateColisInput) => {
     try {
