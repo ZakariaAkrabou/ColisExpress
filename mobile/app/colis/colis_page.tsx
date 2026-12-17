@@ -45,6 +45,7 @@ import {
 import CreateColis from './create-colis';
 import ViewColis from './view_colis';
 import UpdateColis from './update_colis';
+import MessageForm from './message_form';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FranceFlagBadge, MoroccoFlagBadge } from '../../components/common/Icons';
 
@@ -100,6 +101,7 @@ export default function ColisPage({
 
   // Modal States
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showMessageModal, setShowMessageModal] = useState(false);
   const [viewColis, setViewColis] = useState<Colis | null>(null);
   const [editColis, setEditColis] = useState<Colis | null>(null);
 
@@ -184,11 +186,14 @@ export default function ColisPage({
     }
   };
 
-  const cities = ['all', ...Array.from(new Set(colisList.flatMap((c) => [c.toCity, c.fromCity]).filter(Boolean)))];
+  const directionColis = colisList.filter((item) => item.direction === direction);
 
-  const filteredColis = colisList.filter((item) => {
+  const cities = ['all', ...Array.from(new Set(directionColis.flatMap((c) => [c.toCity, c.fromCity]).filter(Boolean)))];
+
+  const filteredColis = directionColis.filter((item) => {
     const matchesSearch =
       item.id.toLowerCase().includes(search.toLowerCase()) ||
+      (item.noColis || '').toLowerCase().includes(search.toLowerCase()) ||
       item.senderName.toLowerCase().includes(search.toLowerCase()) ||
       item.receiverName.toLowerCase().includes(search.toLowerCase()) ||
       item.fromCity.toLowerCase().includes(search.toLowerCase()) ||
@@ -255,29 +260,7 @@ export default function ColisPage({
           </View>
         </View>
 
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <TouchableOpacity
-            style={[
-              styles.bulkStatusButton,
-              filteredColis.length === 0 && { opacity: 0.5 },
-            ]}
-            disabled={filteredColis.length === 0}
-            onPress={() => setBulkStatusModalVisible(true)}
-            activeOpacity={0.85}
-          >
-            <Layers size={15} color="#1d4ed8" strokeWidth={2.3} style={{ marginRight: 4 }} />
-            <Text style={styles.bulkStatusButtonText}>Statut</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.addButton}
-            onPress={() => setShowCreateModal(true)}
-            activeOpacity={0.85}
-          >
-            <Plus size={16} color="#FFFFFF" strokeWidth={2.5} style={{ marginRight: 4 }} />
-            <Text style={styles.addButtonText}>Nouveau</Text>
-          </TouchableOpacity>
-        </View>
+   
       </View>
 
       {/* Search Bar */}
@@ -297,6 +280,45 @@ export default function ColisPage({
         ) : null}
       </View>
 
+
+     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8,padding:8 }}>
+          <TouchableOpacity
+            style={[
+              styles.bulkStatusButton,
+              filteredColis.length === 0 && { opacity: 0.5 },
+            ]}
+            disabled={filteredColis.length === 0}
+            onPress={() => setBulkStatusModalVisible(true)}
+            activeOpacity={0.85}
+          >
+            <Layers size={15} color="#1d4ed8" strokeWidth={2.3} style={{ marginRight: 4 }} />
+            <Text style={styles.bulkStatusButtonText}>Statut</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.messageBulkButton,
+              filteredColis.length === 0 && { opacity: 0.5 },
+            ]}
+            disabled={filteredColis.length === 0}
+            onPress={() => setShowMessageModal(true)}
+            activeOpacity={0.85}
+          >
+            <MessageCircle size={15} color="#15803d" strokeWidth={2.3} style={{ marginRight: 4 }} />
+            <Text style={styles.messageBulkButtonText}>Message</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.addButton}
+            onPress={() => setShowCreateModal(true)}
+            activeOpacity={0.85}
+          >
+            <Plus size={16} color="#FFFFFF" strokeWidth={2.5} style={{ marginRight: 4 }} />
+            <Text style={styles.addButtonText}>Nouveau</Text>
+          </TouchableOpacity>
+        </View>
+
+
       {/* Filter Row: Status & City Dropdowns */}
       <View style={styles.filterRow}>
         {/* Status Dropdown */}
@@ -312,8 +334,8 @@ export default function ColisPage({
           >
             <Text style={styles.dropdownToggleText} numberOfLines={1}>
               {statusFilter === 'all'
-                ? `Tous (${colisList.length})`
-                : `${statusFilter} (${colisList.filter((c) => c.status === statusFilter).length})`}
+                ? `Tous (${directionColis.length})`
+                : `${statusFilter} (${directionColis.filter((c) => c.status === statusFilter).length})`}
             </Text>
             {statusMenuVisible ? (
               <ChevronUp size={14} color="#64748b" strokeWidth={2.2} />
@@ -328,8 +350,8 @@ export default function ColisPage({
                   const isActive = statusFilter === filter;
                   const count =
                     filter === 'all'
-                      ? colisList.length
-                      : colisList.filter((c) => c.status === filter).length;
+                      ? directionColis.length
+                      : directionColis.filter((c) => c.status === filter).length;
                   const label = filter === 'all' ? 'Tous' : filter;
                   return (
                     <TouchableOpacity
@@ -452,7 +474,7 @@ export default function ColisPage({
                       style={styles.whatsappButton}
                       onPress={() => {
                         const phone = item.receiverPhone.replace(/[^\d+]/g, '');
-                        const msg = encodeURIComponent(`Bonjour ${item.receiverName}, votre colis ${item.id} est en route!`);
+                        const msg = encodeURIComponent(`Bonjour ${item.receiverName}, votre colis N° ${item.noColis || item.ncommand} est en route!`);
                         Linking.openURL(`https://wa.me/${phone}?text=${msg}`);
                       }}
                       activeOpacity={0.7}
@@ -460,7 +482,7 @@ export default function ColisPage({
                       <MessageCircle size={15} color="#FFFFFF" strokeWidth={2.4} />
                     </TouchableOpacity>
                     <View style={styles.cardImageOverlay}>
-                      <Text style={styles.trackingIdTag}>{item.ncommand}</Text>
+                      <Text style={styles.trackingIdTag}>{item.noColis || item.ncommand}</Text>
                       <View style={[styles.statusBadge, getStatusStyle(item.status), { flexDirection: 'row', alignItems: 'center' }]}>
                         {renderStatusIcon(item.status, 10)}
                         <Text style={[styles.statusText, getStatusTextStyle(item.status)]}>
@@ -652,6 +674,12 @@ export default function ColisPage({
             return false;
           }
         }}
+      />
+
+      <MessageForm
+        visible={showMessageModal}
+        direction={direction}
+        onClose={() => setShowMessageModal(false)}
       />
 
       {/* Bulk Status Update Modal */}
@@ -1212,6 +1240,21 @@ deleteActionText: {
   },
   bulkStatusButtonText: {
     color: '#1d4ed8',
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  messageBulkButton: {
+    backgroundColor: '#dcfce7',
+    borderWidth: 1,
+    borderColor: '#86efac',
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  messageBulkButtonText: {
+    color: '#15803d',
     fontWeight: '700',
     fontSize: 13,
   },

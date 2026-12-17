@@ -1,5 +1,26 @@
 @import "tailwindcss";
 
+/* Tailwind v4 resets buttons to cursor: default — show the hand on everything clickable */
+@layer base {
+  a[href],
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  label[for],
+  select,
+  summary,
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="submit"],
+  input[type="button"] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+}
+
 @keyframes fadeSlideUp {
   from {
     opacity: 0;
@@ -37,4 +58,41 @@
   border-radius: 9999px;
   background-color: currentColor;
   animation: pulseRing 2s infinite;
+}
+
+/* ─── Tracking search loader ─────────────────────────────────────────── */
+@keyframes truckMove {
+  0% { left: 0; }
+  100% { left: calc(100% - 2.5rem); }
+}
+.truck-move {
+  animation: truckMove 1.6s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate;
+}
+
+@keyframes shimmer {
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, #eef1f6 0px, #f8fafc 120px, #eef1f6 240px);
+  background-size: 800px 100%;
+  animation: shimmer 1.3s linear infinite;
+}
+
+@keyframes loaderBar {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+.loader-bar {
+  background: linear-gradient(90deg, #001b5e, #d90429, #001b5e);
+  background-size: 200% 100%;
+  animation: loaderBar 1.2s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .truck-move,
+  .skeleton,
+  .loader-bar {
+    animation: none;
+  }
 }

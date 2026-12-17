@@ -4,7 +4,7 @@ import type {
   ParcelRecord,
   StatusType,
 } from '../types/tracking.types';
-import { apiGet, resolveAssetUrl } from './api';
+import { API_URL, ApiError, apiGet, resolveAssetUrl } from './api';
 
 // ─── Status map — mirrors backend colis.model.ts COLIS_STATUSES ──────────────
 // Progression steps (0..6):
@@ -150,7 +150,8 @@ const resolveStatusMeta = (rawStatus: BackendColis['status']): StatusMeta => {
 
 const mapBackendColisToParcel = (colis: BackendColis): ParcelRecord => {
   const meta = resolveStatusMeta(colis.status);
-  const trackingId = colis.ncommand || colis._id || colis.id || '';
+  // The public number shown to customers is the No colis (never the database id)
+  const trackingId = colis.noColis || '';
 
   return {
     id: trackingId,
@@ -185,9 +186,9 @@ const mapBackendColisToParcel = (colis: BackendColis): ParcelRecord => {
 // ─── Public API ───────────────────────────────────────────────────────────────
 
 /**
- * Find a colis by its MongoDB ObjectId or ncommand (e.g. "1/1").
- * Calls GET /api/colis/track/:query — backend tries ObjectId first, then ncommand.
- * Returns null when not found or on network error.
+ * Find a colis by its No colis (e.g. CM7K4QX9AB; spaces, dashes and case are ignored).
+ * Calls the public GET /api/colis/track/:query.
+ * Returns null when the No colis does not exist; throws when the server can't be reached.
  */
 export const findParcelByTrackingCode = async (
   rawCode: string
@@ -199,11 +200,53 @@ export const findParcelByTrackingCode = async (
     const res = await apiGet<{ colis: BackendColis }>(
       `/colis/track/${encodeURIComponent(trimmed)}`
     );
-    if (res?.colis) {
-      return mapBackendColisToParcel(res.colis);
-    }
-    return null;
-  } catch {
-    return null;
+    return res?.colis ? mapBackendColisToParcel(res.colis) : null;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
   }
+};
+
+// ─── Live updates (Server-Sent Events) ────────────────────────────────────────
+
+export type LiveState = 'connecting' | 'live' | 'offline';
+
+interface LiveHandlers {
+  onUpdate: (parcel: ParcelRecord) => void;
+  onDeleted: () => void;
+  onStateChange: (state: LiveState) => void;
+}
+
+/**
+ * Keeps a parcel up to date: the backend pushes the colis every time it changes
+ * (status updated in the mobile app, etc.). The browser reconnects by itself.
+ * Returns the function that stops listening.
+ */
+export const subscribeToParcel = (noColis: string, handlers: LiveHandlers): (() => void) => {
+  if (typeof EventSource === 'undefined' || !noColis) return () => {};
+
+  handlers.onStateChange('connecting');
+  const source = new EventSource(`${API_URL}/colis/track/${encodeURIComponent(noColis)}/live`);
+
+  source.onopen = () => handlers.onStateChange('live');
+  source.onerror = () => {
+    // CONNECTING = the browser is retrying; CLOSED = it gave up (e.g. 404)
+    handlers.onStateChange(source.readyState === EventSource.CLOSED ? 'offline' : 'connecting');
+  };
+
+  source.addEventListener('colis', (event) => {
+    try {
+      const { colis } = JSON.parse((event as MessageEvent<string>).data) as { colis: BackendColis };
+      if (colis) handlers.onUpdate(mapBackendColisToParcel(colis));
+    } catch {
+      /* ignore a malformed message */
+    }
+  });
+
+  source.addEventListener('deleted', () => {
+    source.close();
+    handlers.onDeleted();
+  });
+
+  return () => source.close();
 };

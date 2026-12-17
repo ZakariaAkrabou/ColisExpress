@@ -10,6 +10,7 @@ import * as SecureStore from 'expo-secure-store';
 
 import { login } from '../../features/auth/auth.api';
 import { storage } from '../../services/storage';
+import { BrandName } from '../../components/common/Brand';
 
 const { width } = Dimensions.get('window');
 
@@ -94,6 +95,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
             resizeMode="contain"
           />
         </View>
+        <BrandName size={30} style={{ textAlign: 'center', marginTop: -8, marginBottom: 16 }} />
 
         {/* Title & Subtitle */}
         <View style={styles.titleSection}>

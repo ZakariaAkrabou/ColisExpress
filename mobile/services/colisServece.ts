@@ -22,6 +22,7 @@ interface ColisApiResponse {
   quantity: number;
   orderInCommand: number;
   ncommand: string;
+  noColis?: string;
   isPaid: boolean;
   isADomicile: boolean;
   status: Colis['status'];

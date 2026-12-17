@@ -1,143 +1,66 @@
 import React, { useEffect, useRef } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ImageBackground,
-  Image,
-  Animated,
-  Easing,
-  StatusBar,
-  Dimensions,
-} from 'react-native';
-import Svg, { Path } from 'react-native-svg';
-
-const { width, height } = Dimensions.get('window');
+import { View, Text, StyleSheet, Image, Animated, Easing, StatusBar } from 'react-native';
+import { BRAND, BrandName } from '../../components/common/Brand';
 
 interface SplashScreenProps {
   onFinish?: () => void;
 }
 
+/** Opening screen: white, logo and name in their exact colors, brand progress bar. */
 export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
-  const spinAnim = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const scaleAnim = useRef(new Animated.Value(0.9)).current;
+  const liftAnim = useRef(new Animated.Value(12)).current;
+  const progress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    // Entrance animations
     Animated.parallel([
       Animated.timing(fadeAnim, {
         toValue: 1,
-        duration: 800,
+        duration: 700,
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
-      Animated.spring(scaleAnim, {
-        toValue: 1,
-        friction: 6,
-        tension: 40,
+      Animated.timing(liftAnim, {
+        toValue: 0,
+        duration: 700,
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
     ]).start();
 
-    // Infinite spinner animation
-    const spinLoop = Animated.loop(
-      Animated.timing(spinAnim, {
-        toValue: 1,
-        duration: 1100,
-        easing: Easing.linear,
-        useNativeDriver: true,
-      })
-    );
-    spinLoop.start();
+    Animated.timing(progress, {
+      toValue: 1,
+      duration: 2400,
+      easing: Easing.inOut(Easing.quad),
+      useNativeDriver: false, // animates width
+    }).start();
 
-    // Auto transition to login screen after 2.5s
-    const timer = setTimeout(() => {
-      if (onFinish) {
-        onFinish();
-      }
-    }, 2600);
-
-    return () => {
-      spinLoop.stop();
-      clearTimeout(timer);
-    };
+    // Move on to the login screen
+    const timer = setTimeout(() => onFinish?.(), 2600);
+    return () => clearTimeout(timer);
   }, []);
 
-  const spin = spinAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '360deg'],
-  });
+  const barWidth = progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] });
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle="dark-content" />
 
-      {/* Truck & Road City Background Image */}
-      <ImageBackground
-        source={require('../../assets/truck_banner.jpg')}
-        style={styles.bgImage}
-        resizeMode="cover"
+      <Animated.View
+        style={[styles.center, { opacity: fadeAnim, transform: [{ translateY: liftAnim }] }]}
       >
-        {/* Blue overlay matching the mockup theme */}
-        <View style={styles.overlay} />
+        <Image source={require('../../assets/logo.png')} style={styles.logo} resizeMode="contain" />
+        <BrandName size={38} style={styles.name} />
+        <View style={styles.divider} />
+        <Text style={styles.slogan}>{BRAND.slogan}</Text>
+      </Animated.View>
 
-        {/* Content Container */}
-        <Animated.View
-          style={[
-            styles.contentContainer,
-            {
-              opacity: fadeAnim,
-              transform: [{ scale: scaleAnim }],
-            },
-          ]}
-        >
-          {/* Logo */}
-          <View style={styles.logoContainer}>
-            <Image
-              source={require('../../assets/logo.png')}
-              style={styles.logo}
-              resizeMode="contain"
-            />
-          </View>
-
-          {/* Slogan */}
-          <Text style={styles.sloganText}>Vos colis, notre priorité</Text>
-        </Animated.View>
-
-        {/* Bottom Loading Indicator */}
-        <View style={styles.loaderContainer}>
-          <Animated.View
-            style={[
-              styles.spinnerCircle,
-              {
-                transform: [{ rotate: spin }],
-              },
-            ]}
-          />
-          <Text style={styles.loadingText}>Chargement...</Text>
+      <Animated.View style={[styles.footer, { opacity: fadeAnim }]}>
+        <View style={styles.track}>
+          <Animated.View style={[styles.bar, { width: barWidth }]} />
         </View>
-
-        {/* Bottom Stylized Curved Wave in Red & White */}
-        <View style={styles.waveContainer} pointerEvents="none">
-          <Svg
-            width={width}
-            height={85}
-            viewBox={`0 0 ${width} 85`}
-            fill="none"
-          >
-            {/* White wave border/accent */}
-            <Path
-              d={`M0,45 Q${width * 0.3},85 ${width * 0.7},35 T${width},15 L${width},85 L0,85 Z`}
-              fill="#FFFFFF"
-            />
-            {/* Red accent ribbon wave */}
-            <Path
-              d={`M0,58 Q${width * 0.35},95 ${width * 0.75},42 T${width},25 L${width},85 L0,85 Z`}
-              fill="#E11D48"
-            />
-          </Svg>
-        </View>
-      </ImageBackground>
+        <Text style={styles.tagline}>Vos colis, notre priorité</Text>
+      </Animated.View>
     </View>
   );
 };
@@ -147,71 +70,62 @@ export default SplashScreen;
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0F3C88',
-  },
-  bgImage: {
-    flex: 1,
-    width: '100%',
-    height: '100%',
-    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
-  },
-  overlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(15, 60, 136, 0.82)',
-  },
-  contentContainer: {
-    alignItems: 'center',
-    marginTop: height * 0.16,
-    paddingHorizontal: 24,
-  },
-  logoContainer: {
-    width: 220,
-    height: 140,
     justifyContent: 'center',
+  },
+  center: {
     alignItems: 'center',
-    marginBottom: 20,
+    paddingHorizontal: 32,
+    marginTop: -40,
   },
   logo: {
-    width: '100%',
-    height: '100%',
+    width: 190,
+    height: 190,
   },
-  sloganText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '500',
-    textAlign: 'center',
-    letterSpacing: 0.4,
-    opacity: 0.95,
-    marginTop: 15,
+  name: {
+    marginTop: 4,
+    letterSpacing: 1.5,
   },
-  loaderContainer: {
-    alignItems: 'center',
-    marginBottom: height * 0.12,
-  },
-  spinnerCircle: {
+  divider: {
     width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 3,
-    borderColor: 'rgba(255, 255, 255, 0.25)',
-    borderTopColor: '#FFFFFF',
-    borderRightColor: '#FFFFFF',
-    marginBottom: 10,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: BRAND.red,
+    marginTop: 12,
+    marginBottom: 12,
   },
-  loadingText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '500',
-    letterSpacing: 0.5,
-    opacity: 0.9,
+  slogan: {
+    color: '#64748B',
+    fontSize: 14.5,
+    fontWeight: '600',
+    letterSpacing: 0.3,
+    textAlign: 'center',
   },
-  waveContainer: {
+  footer: {
     position: 'absolute',
-    bottom: 0,
+    bottom: 64,
     left: 0,
     right: 0,
-    width: width,
-    height: 85,
+    alignItems: 'center',
+  },
+  track: {
+    width: 140,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
+  bar: {
+    height: '100%',
+    borderRadius: 2,
+    backgroundColor: BRAND.navy,
+  },
+  tagline: {
+    color: '#94A3B8',
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 12,
+    letterSpacing: 0.3,
   },
 });

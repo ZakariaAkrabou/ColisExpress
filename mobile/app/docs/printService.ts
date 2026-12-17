@@ -298,7 +298,7 @@ function renderSingleCityPageHTML(
         <tr>
           <td style="width: 25px; color: #64748b;">${idx + 1}</td>
           <td style="width: 85px;">
-            <span class="tracking-badge">${colis.id}</span>
+            <span class="tracking-badge">${colis.noColis || colis.ncommand}</span>
             <div style="font-size: 8.5px; color: #64748b; margin-top: 2px;">
               ${colis.isADomicile !== false ? ' Domicile' : ' Relais'}
             </div>
@@ -337,7 +337,7 @@ function renderSingleCityPageHTML(
         <!-- Document Header -->
         <div class="header-container">
           <div>
-            <div class="brand-title"> COLIS EXPRESS</div>
+            <div class="brand-title"> CASMOH</div>
             <div class="brand-subtitle">Feuille de Route & Bordereau de Livraison (${directionText})</div>
           </div>
           <div class="doc-meta">
@@ -482,7 +482,7 @@ export function generateSingleColisPrintHTML(colis: Colis): string {
     <html lang="fr">
       <head>
         <meta charset="utf-8" />
-        <title>Ticket Colis - ${colis.id}</title>
+        <title>Ticket Colis - ${colis.noColis || colis.ncommand}</title>
         ${css}
         <style>
           .ticket-container {
@@ -548,7 +548,8 @@ export function generateSingleColisPrintHTML(colis: Colis): string {
           </div>
 
           <div style="text-align: center; margin-bottom: 14px;">
-            <div class="ticket-code">${colis.id}</div>
+            <div style="font-size: 10px; color: #64748b; font-weight: 700;">N° COLIS (suivi en ligne)</div>
+            <div class="ticket-code">${colis.noColis || colis.ncommand}</div>
             <div class="barcode-mock"></div>
             <div style="font-size: 11px; font-weight: 600; color: #475569;">
                Trajet: <strong>${colis.fromCity}</strong> ➔ <strong>${colis.toCity}</strong>
@@ -625,7 +626,7 @@ export async function printHtmlContent(html: string): Promise<boolean> {
 /**
  * Export HTML as a PDF file and open the native Share/Save dialog.
  */
-export async function sharePdfFile(html: string, fileName: string = 'ColisExpress_Document.pdf'): Promise<boolean> {
+export async function sharePdfFile(html: string, fileName: string = 'CASMOH_Document.pdf'): Promise<boolean> {
   try {
     const { uri } = await Print.printToFileAsync({ html });
     if (await Sharing.isAvailableAsync()) {

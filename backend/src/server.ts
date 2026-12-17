@@ -2,6 +2,7 @@ import 'dotenv/config'; // must be first: loads .env before any module reads pro
 import http from 'http';
 import createApp from './app';
 import {connectDB} from './config/database';
+import { ensureColisNumbers } from './models/colis.model';
 
 const PORT = process.env.PORT || '5000';
 const MONGO_URL = process.env.DATABASE_URL || '';
@@ -18,6 +19,11 @@ const server = http.createServer(app);
 const start = async () => {
   try {
     await connectDB(MONGO_URL);
+
+    // Give a "No colis" to colis created before that field existed
+    const filled = await ensureColisNumbers();
+    if (filled > 0) console.info(`Assigned a No colis to ${filled} existing colis.`);
+
     server.listen(PORT, () => {
       console.info(`Server running on port ${PORT}`);
     });

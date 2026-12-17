@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, Clipboard, X, ArrowRight } from 'lucide-react';
+import { Search, Clipboard, X, ArrowRight, Loader2 } from 'lucide-react';
 import type { TranslationSet } from '../../translations/i18n';
 
 interface TrackingSearchProps {
@@ -102,10 +102,20 @@ export const TrackingSearch: React.FC<TrackingSearchProps> = ({
           <button
             type="submit"
             disabled={loading}
-            className="px-6 py-3.5 rounded-xl bg-[#D90429] hover:bg-[#B80322] active:scale-[0.99] disabled:opacity-70 text-white font-bold text-base shadow-lg shadow-[#D90429]/35 transition-all flex items-center justify-center gap-2 shrink-0"
+            aria-busy={loading}
+            className="min-w-[11rem] px-6 py-3.5 rounded-xl bg-[#D90429] hover:bg-[#B80322] active:scale-[0.99] disabled:bg-[#B80322] disabled:cursor-wait text-white font-bold text-base shadow-lg shadow-[#D90429]/35 transition-all flex items-center justify-center gap-2 shrink-0"
           >
-            <span>{t.trackBtn}</span>
-            <ArrowRight className="w-4 h-4" />
+            {loading ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>{t.searchingBtn}</span>
+              </>
+            ) : (
+              <>
+                <span>{t.trackBtn}</span>
+                <ArrowRight className="w-4 h-4" />
+              </>
+            )}
           </button>
         </div>
       </form>

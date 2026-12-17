@@ -63,6 +63,8 @@ export interface BackendColis {
   price: number;
   quantity?: number;
   ncommand?: string;
+  /** Public tracking number ("No colis"), e.g. CM7K4QX9AB */
+  noColis?: string;
   isPaid?: boolean;
   isADomicile?: boolean;
   status: BackendColisStatus | 'pending' | 'in_transit' | 'delivered';

@@ -7,6 +7,7 @@ import { ToastContainer } from '../components/common/Toast';
 import { CasmohLogo } from '../components/common/CasmohLogo';
 import { TrackingSearch } from '../components/tracking/TrackingSearch';
 import { TrackingResult } from '../components/tracking/TrackingResult';
+import { TrackingLoader } from '../components/tracking/TrackingLoader';
 import { ImageModal } from '../components/modals/ImageModal';
 import { SupportModal } from '../components/modals/SupportModal';
 
@@ -20,6 +21,7 @@ export const TrackingPage: React.FC = () => {
     activeParcel,
     notFoundCode,
     loading,
+    liveState,
     toasts,
     showToast,
     searchParcel,
@@ -143,7 +145,10 @@ export const TrackingPage: React.FC = () => {
           className="max-w-4xl mx-auto px-4 sm:px-6 -mt-10 pb-16 relative z-10"
         >
           {/* A. Initial Empty State + 3 Logistics Pillars */}
-          {!activeParcel && !notFoundCode && (
+          {/* Searching: loading animation */}
+          {loading && <TrackingLoader t={t} />}
+
+          {!loading && !activeParcel && !notFoundCode && (
             <div className="space-y-8">
               <div className="bg-white rounded-3xl shadow-md shadow-slate-200/60 border border-slate-200/80 p-8 sm:p-10 text-center">
                 <div className="w-20 h-16 mx-auto mb-4 rounded-2xl bg-[#F4F6FA] border border-slate-200/70 flex items-center justify-center p-2">
@@ -280,6 +285,7 @@ export const TrackingPage: React.FC = () => {
           {activeParcel && (
             <TrackingResult
               parcel={activeParcel}
+              liveState={liveState}
               lang={lang}
               onCopyTrackingNumber={() => {
                 void handleCopyTrackingNumber();

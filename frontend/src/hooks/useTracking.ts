@@ -1,7 +1,16 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import type { Language, ParcelRecord, ToastMessage } from '../types/tracking.types';
 import { i18n } from '../translations/i18n';
-import { findParcelByTrackingCode } from '../services/trackingService';
+import {
+  findParcelByTrackingCode,
+  subscribeToParcel,
+  type LiveState,
+} from '../services/trackingService';
+
+/** Keep the loading animation on screen at least this long, so it never just flickers. */
+const MIN_LOADING_MS = 900;
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const useTracking = () => {
   const [lang, setLang] = useState<Language>('fr');
@@ -9,9 +18,19 @@ export const useTracking = () => {
   const [activeParcel, setActiveParcel] = useState<ParcelRecord | null>(null);
   const [notFoundCode, setNotFoundCode] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
+  const [liveState, setLiveState] = useState<LiveState>('offline');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const t = i18n[lang];
+  // Latest values for the live listener without re-subscribing on every render
+  const tRef = useRef(t);
+  tRef.current = t;
+  const langRef = useRef(lang);
+  langRef.current = lang;
+  // Ignore answers of an older search when the user searches again quickly
+  const searchIdRef = useRef(0);
+  const activeParcelRef = useRef<ParcelRecord | null>(null);
+  activeParcelRef.current = activeParcel;
 
   const showToast = useCallback(
     (text: string, type: 'success' | 'warning' | 'info' = 'info') => {
@@ -32,26 +51,67 @@ export const useTracking = () => {
         return false;
       }
 
+      const searchId = ++searchIdRef.current;
       setLoading(true);
+      setActiveParcel(null);
+      setNotFoundCode(null);
+
       try {
-        const found = await findParcelByTrackingCode(normalized);
+        const [found] = await Promise.all([
+          findParcelByTrackingCode(normalized),
+          wait(MIN_LOADING_MS),
+        ]);
+        if (searchId !== searchIdRef.current) return false;
+
         if (!found) {
-          setActiveParcel(null);
           setNotFoundCode(normalized);
           return false;
         }
 
-        setNotFoundCode(null);
         setActiveParcel(found);
         return true;
+      } catch {
+        if (searchId !== searchIdRef.current) return false;
+        // Server down / wrong API address: not the same as "parcel not found"
+        showToast(t.toastServerError, 'warning');
+        return false;
       } finally {
-        setLoading(false);
+        if (searchId === searchIdRef.current) setLoading(false);
       }
     },
-    [showToast, t.toastEmptyInput]
+    [showToast, t.toastEmptyInput, t.toastServerError]
   );
 
+  // Live tracking: while a parcel is shown, apply every change pushed by the backend
+  const activeId = activeParcel?.id ?? '';
+  useEffect(() => {
+    if (!activeId) {
+      setLiveState('offline');
+      return;
+    }
+
+    return subscribeToParcel(activeId, {
+      onStateChange: setLiveState,
+      onUpdate: (next) => {
+        const prev = activeParcelRef.current;
+        if (prev && prev.statusText.fr !== next.statusText.fr) {
+          showToast(
+            `${tRef.current.toastStatusUpdated} ${next.statusText[langRef.current]}`,
+            'success'
+          );
+        }
+        setActiveParcel(next);
+      },
+      onDeleted: () => {
+        setActiveParcel(null);
+        setNotFoundCode(activeId);
+      },
+    });
+  }, [activeId, showToast]);
+
   const resetTracking = useCallback(() => {
+    searchIdRef.current++;
+    setLoading(false);
     setActiveParcel(null);
     setNotFoundCode(null);
     setInputValue('');
@@ -66,6 +126,7 @@ export const useTracking = () => {
     activeParcel,
     notFoundCode,
     loading,
+    liveState,
     toasts,
     showToast,
     searchParcel,

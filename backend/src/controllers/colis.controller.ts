@@ -2,6 +2,7 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import { ColisService } from '../services/colis.service';
+import { subscribeToColis } from '../services/colisEvents';
 
 export class ColisController {
   /**
@@ -354,6 +355,54 @@ const image = req.file
     } catch (error: any) {
       console.error('Track Colis Error:', error);
       res.status(500).json({ message: 'Internal server error' });
+    }
+  }
+
+  /**
+   * GET /colis/track/:query/live — public, Server-Sent Events.
+   * Sends the colis now, then again every time it is updated (status, etc.),
+   * so the website tracking page refreshes by itself.
+   */
+  static async trackColisLive(req: Request, res: Response): Promise<void> {
+    try {
+      const colis = await ColisService.trackColis(String(req.params.query || ''));
+      if (!colis) {
+        res.status(404).json({ message: 'Colis not found' });
+        return;
+      }
+
+      res.status(200).set({
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no', // no buffering behind nginx
+      });
+      res.flushHeaders();
+
+      const send = (event: string, data: unknown) => {
+        res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      };
+
+      // Ask the browser to reconnect after 3 s if the connection drops
+      res.write('retry: 3000\n\n');
+      send('colis', { colis });
+
+      const unsubscribe = subscribeToColis(colis.noColis, (event) => {
+        if (event.type === 'updated') send('colis', { colis: event.colis });
+        else send('deleted', { noColis: event.noColis });
+      });
+
+      // Comment line every 25 s keeps proxies from closing an idle connection
+      const heartbeat = setInterval(() => res.write(': ping\n\n'), 25_000);
+
+      req.on('close', () => {
+        clearInterval(heartbeat);
+        unsubscribe();
+      });
+    } catch (error: any) {
+      console.error('Track Colis Live Error:', error);
+      if (!res.headersSent) res.status(500).json({ message: 'Internal server error' });
+      else res.end();
     }
   }
 

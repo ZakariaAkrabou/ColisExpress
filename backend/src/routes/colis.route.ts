@@ -6,16 +6,19 @@ import { protect, restrictTo } from '../middlewares/auth.middleware';
 
 const router = Router();
 
-// Every colis route needs a logged-in user (admin or ramasseur)
+// Public tracking for the website (by No colis) — the only route without login.
+// Must stay above router.use(protect) and before /:id.
+router.get('/track/:query', ColisController.trackColis);
+// Live updates for the tracking page (Server-Sent Events)
+router.get('/track/:query/live', ColisController.trackColisLive);
+
+// Every other colis route needs a logged-in user (admin or ramasseur)
 router.use(protect);
 
 // Multer must execute before the controller
 router.post('/', upload.single('image'), ColisController.createColis);
 
 router.get('/', ColisController.getAllColis);
-
-// Track by ObjectId OR ncommand — must be before /:id to avoid clash
-router.get('/track/:query', ColisController.trackColis);
 
 router.patch('/bulk/status', ColisController.updateStatusBulk);
 router.put('/bulk/status', ColisController.updateStatusBulk);

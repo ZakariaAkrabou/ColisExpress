@@ -34,8 +34,12 @@ export const Header: React.FC<HeaderProps> = ({
             <span className="font-extrabold text-xl tracking-tight text-[#001B5E]">
               CAS<span className="text-[#D90429]">MOH</span>
             </span>
+            {/* Both routes are served */}
             <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#001B5E]/8 text-[#001B5E] border border-[#001B5E]/15">
-              {t.badgeLive}
+              {t.routeFrToMa}
+            </span>
+            <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#D90429]/8 text-[#D90429] border border-[#D90429]/20">
+              {t.routeMaToFr}
             </span>
           </div>
           <span className="text-[11px] text-slate-500 font-medium hidden sm:block">

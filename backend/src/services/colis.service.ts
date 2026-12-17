@@ -1,7 +1,8 @@
 //colis.service.ts
 import mongoose, { ClientSession } from 'mongoose';
-import Colis, { COLIS_STATUSES, ColisStatus, IColis } from '../models/colis.model';
+import Colis, { COLIS_STATUSES, ColisStatus, IColis, normalizeNoColis } from '../models/colis.model';
 import Counter from '../models/counter.model';
+import { notifyColisDeleted, notifyColisUpdated } from './colisEvents';
 
 export interface CreateColisDTO {
   senderName: string;
@@ -179,14 +180,7 @@ export class ColisService {
     throw new Error('Transaction failed after maximum retries');
   }
 
-  /**
-   * Create a new colis in MongoDB.
-   * IMPORTANT BUSINESS RULE: ONE COMMAND = ONE MONGODB DOCUMENT.
-   * Always creates exactly ONE document using Colis.create() once.
-   * `quantity` represents physical packages in the command and is stored as such.
-   * `orderInCommand` is generated on the backend atomically; frontend values are never trusted.
-   * `ncommand` is generated as `${orderInCommand}/${quantity}`.
-   */
+
   static async createColis(data: CreateColisDTO): Promise<IColis> {
     const {
       senderName,
@@ -272,16 +266,12 @@ export class ColisService {
     return colis;
   }
 
-  /**
-   * Return all colis
-   */
+
   static async getAllColis(filter: Record<string, any> = {}): Promise<IColis[]> {
     return await Colis.find(filter).sort({ orderInCommand: 1, createdAt: -1 });
   }
 
-  /**
-   * Find a colis using its MongoDB ID
-   */
+ 
   static async getColisById(id: string): Promise<IColis> {
     if (!id || !mongoose.Types.ObjectId.isValid(id)) {
       throw new Error('Invalid colis ID');
@@ -435,6 +425,7 @@ export class ColisService {
       throw new Error('Colis not found');
     }
 
+    notifyColisUpdated(updatedColis); // live tracking page
     return updatedColis;
   }
 
@@ -450,7 +441,7 @@ export class ColisService {
       throw new Error('Invalid colis ID');
     }
 
-    return await ColisService.withTransaction(async (session) => {
+    const deleted = await ColisService.withTransaction(async (session) => {
       const opts = session ? { session } : {};
       const deletedColis = await Colis.findByIdAndDelete(id, opts);
 
@@ -462,6 +453,9 @@ export class ColisService {
 
       return deletedColis;
     });
+
+    notifyColisDeleted(deleted); // live tracking page
+    return deleted;
   }
 
   /**
@@ -489,16 +483,20 @@ export class ColisService {
    */
   static async deleteColisBulk(ids: string[]): Promise<number> {
     const uniqueIds = ColisService.validateObjectIds(ids);
+    const toDelete = await Colis.find({ _id: { $in: uniqueIds } }, { noColis: 1 }).lean();
 
-    return await ColisService.withTransaction(async (session) => {
+    const deletedCount = await ColisService.withTransaction(async (session) => {
       const opts = session ? { session } : {};
       const result = await Colis.deleteMany({ _id: { $in: uniqueIds } }, opts);
-      const deletedCount = result.deletedCount || 0;
+      const count = result.deletedCount || 0;
 
       await ColisService.renumberRemaining(session);
 
-      return deletedCount;
+      return count;
     });
+
+    toDelete.forEach((c) => notifyColisDeleted(c)); // live tracking pages
+    return deletedCount;
   }
 
   /**
@@ -524,6 +522,8 @@ export class ColisService {
       orderInCommand: 1,
       createdAt: -1,
     });
+
+    updatedColis.forEach((c) => notifyColisUpdated(c)); // live tracking pages
 
     return {
       matchedCount: result.matchedCount ?? 0,
@@ -553,26 +553,19 @@ export class ColisService {
   }
 
   /**
-   * Track a colis by its MongoDB ObjectId OR its ncommand string.
-   * Returns the matching document or null when not found.
+   * Public tracking: find a colis by its No colis (e.g. CM7K4QX9AB).
+   * Spaces, dashes and lower case typed by the customer are ignored.
+   * The MongoDB id and ncommand are no longer accepted: ncommand ("1/2") is not
+   * unique and changes when colis are deleted.
    */
   static async trackColis(query: string): Promise<IColis | null> {
     if (!query || !query.trim()) return null;
 
-    const trimmed = query.trim();
+    const noColis = normalizeNoColis(query);
+    if (!noColis) return null;
 
-    // 1. Try exact MongoDB ObjectId
-    if (mongoose.Types.ObjectId.isValid(trimmed) && trimmed.length === 24) {
-      const byId = await Colis.findById(trimmed).lean();
-      if (byId) return byId as IColis;
-    }
-
-    // 2. Try exact ncommand match (case-insensitive)
-    const byNCommand = await Colis.findOne({
-      ncommand: { $regex: `^${trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' },
-    }).lean();
-
-    return (byNCommand as IColis) ?? null;
+    const colis = await Colis.findOne({ noColis }).lean();
+    return (colis as IColis) ?? null;
   }
 
   // Method aliases

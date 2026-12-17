@@ -1,5 +1,6 @@
 //colis.model.ts
 import mongoose, { Schema, Document } from "mongoose";
+import crypto from "crypto";
 
 export const COLIS_STATUSES = [
   'Ramassé',
@@ -27,6 +28,8 @@ export interface IColis extends Document {
   quantity: number;
   orderInCommand: number;
   ncommand: string; // e.g. "1/2", "2/2"
+  /** Public tracking number ("No colis"), e.g. CM7K4QX9AB. Unique and never renumbered. */
+  noColis: string;
   isPaid: boolean;
   isADomicile: boolean;
   status: ColisStatus;
@@ -95,6 +98,13 @@ const ColisSchema = new Schema<IColis>(
       required: [true, "ncommand is required"],
       trim: true,
     },
+    noColis: {
+      type: String,
+      unique: true,
+      sparse: true, // older colis get one at server start (see ensureColisNumbers)
+      uppercase: true,
+      trim: true,
+    },
     isPaid: {
       type: Boolean,
       default: true,
@@ -132,7 +142,59 @@ const ColisSchema = new Schema<IColis>(
   }
 );
 
+/* ------------------------------------------------------------------ */
+/* No colis (public tracking number)                                   */
+/* ------------------------------------------------------------------ */
+// No 0/O or 1/I so customers can read and type it without mistakes
+const NO_COLIS_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+const NO_COLIS_PREFIX = "CM";
+const NO_COLIS_LENGTH = 8;
+
+/** Random (not sequential) so nobody can guess other customers' numbers. */
+export const generateNoColis = (): string => {
+  let code = NO_COLIS_PREFIX;
+  for (let i = 0; i < NO_COLIS_LENGTH; i++) {
+    code += NO_COLIS_ALPHABET[crypto.randomInt(NO_COLIS_ALPHABET.length)];
+  }
+  return code;
+};
+
+/** Normalizes what a customer types: "cm-7k4q x9ab" -> "CM7K4QX9AB". */
+export const normalizeNoColis = (input: string): string =>
+  input.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+/** A No colis not used by any other colis yet. */
+export const generateUniqueNoColis = async (): Promise<string> => {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const code = generateNoColis();
+    const taken = await mongoose.model("Colis").exists({ noColis: code });
+    if (!taken) return code;
+  }
+  throw new Error("Could not generate a unique No colis");
+};
+
+// Every new colis gets its No colis automatically
+ColisSchema.pre("validate", async function () {
+  if (!this.noColis) {
+    this.noColis = await generateUniqueNoColis();
+  }
+});
+
 const Colis = mongoose.model<IColis>("Colis", ColisSchema);
+
+/** Gives a No colis to every colis created before this field existed. */
+export const ensureColisNumbers = async (): Promise<number> => {
+  const missing = await Colis.find(
+    { $or: [{ noColis: { $exists: false } }, { noColis: null }, { noColis: "" }] },
+    { _id: 1 }
+  ).lean();
+
+  for (const doc of missing) {
+    const code = await generateUniqueNoColis();
+    await Colis.updateOne({ _id: doc._id }, { $set: { noColis: code } });
+  }
+  return missing.length;
+};
 
 export default Colis;
 export { Colis };

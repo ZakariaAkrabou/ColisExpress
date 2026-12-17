@@ -40,6 +40,11 @@ import {
 import { Colis } from './create-colis';
 import { getColisImage } from '../../services/colisServece';
 import {
+  StatusSelect,
+  getStatusMeta,
+  renderStatusIconByKey,
+} from '../../components/common/StatusSelect';
+import {
   generateSingleColisPrintHTML,
   printHtmlContent,
   sharePdfFile,
@@ -139,53 +144,25 @@ export default function ViewColis({
   const handleShare = async () => {
     setIsSharing(true);
     const html = generateSingleColisPrintHTML(colis);
-    await sharePdfFile(html, `Colis_${colis.id}.pdf`);
+    await sharePdfFile(html, `Colis_${colis.noColis || colis.ncommand}.pdf`);
     setIsSharing(false);
   };
 
-  const getStatusBadgeStyle = (status: Colis['status']) => {
-    switch (status) {
-      case 'pending':
-        return styles.statusPending;
-      case 'in_transit':
-        return styles.statusTransit;
-      case 'delivered':
-        return styles.statusDelivered;
-    }
-  };
+  const getStatusBadgeStyle = (status: Colis['status']) => ({
+    backgroundColor: getStatusMeta(status).bg,
+  });
 
-  const getStatusTextStyle = (status: Colis['status']) => {
-    switch (status) {
-      case 'pending':
-        return styles.statusTextPending;
-      case 'in_transit':
-        return styles.statusTextTransit;
-      case 'delivered':
-        return styles.statusTextDelivered;
-    }
-  };
+  const getStatusTextStyle = (status: Colis['status']) => ({
+    color: getStatusMeta(status).text,
+  });
 
-  const getStatusLabel = (status: Colis['status']) => {
-    switch (status) {
-      case 'pending':
-        return 'En attente';
-      case 'in_transit':
-        return 'En transit';
-      case 'delivered':
-        return 'Livré';
-    }
-  };
+  const getStatusLabel = (status: Colis['status']) => status;
 
-  const renderStatusIcon = (status: Colis['status'], size = 12, color?: string) => {
-    switch (status) {
-      case 'pending':
-        return <Clock size={size} color={color || '#b45309'} strokeWidth={2.4} style={{ marginRight: 4 }} />;
-      case 'in_transit':
-        return <Truck size={size} color={color || '#1d4ed8'} strokeWidth={2.4} style={{ marginRight: 4 }} />;
-      case 'delivered':
-        return <CheckCircle2 size={size} color={color || '#15803d'} strokeWidth={2.4} style={{ marginRight: 4 }} />;
-    }
-  };
+  const renderStatusIcon = (status: Colis['status'], size = 12, color?: string) => (
+    <View style={{ marginRight: 4 }}>
+      {renderStatusIconByKey(status, size, color)}
+    </View>
+  );
 
   const isPaid = colis.isPaid !== false;
 
@@ -271,8 +248,13 @@ export default function ViewColis({
               {/* Primary Details Card */}
               <View style={styles.modalSection}>
                 <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Numéro de suivi</Text>
-                  <Text style={styles.detailValueHighlight}>{colis.id}</Text>
+                  <Text style={styles.detailLabel}>N° colis (suivi web)</Text>
+                  <Text style={styles.detailValueHighlight} selectable>{colis.noColis || '—'}</Text>
+                </View>
+
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>N° commande</Text>
+                  <Text style={styles.detailValueHighlight}>{colis.ncommand}</Text>
                 </View>
 
                 <View style={styles.detailRow}>
@@ -324,37 +306,13 @@ export default function ViewColis({
                 <View style={styles.modalSection}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 10 }}>
                     <Zap size={14} color="#1d4ed8" strokeWidth={2.4} style={{ marginRight: 6 }} />
-                    <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>Modifier le statut rapidement</Text>
+                    <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>Modifier le statut</Text>
                   </View>
-                  <View style={styles.statusButtonsRow}>
-                    {(['pending', 'in_transit', 'delivered'] as const).map((st) => {
-                      const isActive = colis.status === st;
-                      const iconColor = isActive ? '#FFFFFF' : st === 'pending' ? '#b45309' : st === 'in_transit' ? '#1d4ed8' : '#15803d';
-                      const label = st === 'pending' ? 'Attente' : st === 'in_transit' ? 'Transit' : 'Livré';
-                      return (
-                        <TouchableOpacity
-                          key={st}
-                          style={[
-                            styles.statusOptionBtn,
-                            isActive && styles.statusOptionActive,
-                            { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-                          ]}
-                          onPress={() => onStatusChange(colis.id, st)}
-                          activeOpacity={0.8}
-                        >
-                          {renderStatusIcon(st, 12, iconColor)}
-                          <Text
-                            style={[
-                              styles.statusOptionText,
-                              isActive && styles.statusOptionActiveText,
-                            ]}
-                          >
-                            {label}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
+                  <StatusSelect
+                    value={colis.status}
+                    onChange={(st) => onStatusChange(colis.id, st)}
+                    title="Modifier le statut"
+                  />
                 </View>
               )}
 

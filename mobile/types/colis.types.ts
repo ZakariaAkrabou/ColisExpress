@@ -26,6 +26,8 @@ export interface Colis {
   quantity: number;
   orderInCommand: number;
   ncommand: string;
+  /** Public tracking number ("No colis") used on the website, e.g. CM7K4QX9AB */
+  noColis?: string;
   isPaid: boolean;
   isADomicile: boolean;
   status: ColisStatus;

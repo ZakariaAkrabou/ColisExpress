@@ -2,11 +2,13 @@ import React from 'react';
 import { Copy, Calendar, ChevronsRight } from 'lucide-react';
 import type { Language, ParcelRecord, StatusType } from '../../types/tracking.types';
 import type { TranslationSet } from '../../translations/i18n';
+import type { LiveState } from '../../services/trackingService';
 import { TrackingProgress } from './TrackingProgress';
 import { ParcelInformation } from './ParcelInformation';
 
 interface TrackingResultProps {
   parcel: ParcelRecord;
+  liveState?: LiveState;
   lang: Language;
   onCopyTrackingNumber: () => void;
   onOpenImageModal: () => void;
@@ -41,6 +43,7 @@ const STATUS_BADGE_STYLES: Record<
 
 export const TrackingResult: React.FC<TrackingResultProps> = ({
   parcel,
+  liveState = 'offline',
   lang,
   onCopyTrackingNumber,
   onOpenImageModal,
@@ -79,6 +82,23 @@ export const TrackingResult: React.FC<TrackingResultProps> = ({
                 <span>{parcel.id}</span>
                 <Copy className="w-3.5 h-3.5 text-[#D90429]" />
               </button>
+              {liveState !== 'offline' && (
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold border ${
+                    liveState === 'live'
+                      ? 'bg-[#007A3D]/10 text-[#007A3D] border-[#007A3D]/25'
+                      : 'bg-amber-500/10 text-amber-700 border-amber-400/40'
+                  }`}
+                  title={liveState === 'live' ? t.liveOn : t.liveConnecting}
+                >
+                  <span
+                    className={`relative w-1.5 h-1.5 rounded-full ${
+                      liveState === 'live' ? 'bg-[#007A3D] pulse-dot' : 'bg-amber-500'
+                    }`}
+                  />
+                  {liveState === 'live' ? t.liveOn : t.liveConnecting}
+                </span>
+              )}
             </div>
             <h2 className="text-xl sm:text-2xl font-bold text-[#001B5E]">
               {parcel.headline[lang]}

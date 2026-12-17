@@ -8,7 +8,6 @@ import {
   Dimensions,
   StatusBar,
   Platform,
-  Image,
 } from 'react-native';
 import {
   ChevronRight,
@@ -20,6 +19,7 @@ import {
   ArrowRightLeft,
 } from 'lucide-react-native';
 import { FranceFlagCircle, MoroccoFlagCircle } from '../../components/common/Icons';
+import { BrandMark } from '../../components/common/Brand';
 
 const { width } = Dimensions.get('window');
 
@@ -51,7 +51,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0A2E70" />
+      <StatusBar barStyle="light-content" />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -62,13 +62,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <View style={styles.heroCard}>
           {/* Logo Center */}
           <View style={styles.logoContainer}>
-            <View style={styles.logoBadge}>
-              <Image
-                source={require('../../assets/logo.png')}
-                style={styles.logoImage}
-                resizeMode="contain"
-              />
-            </View>
+            <BrandMark size={64} layout="column" tagline="Colis & valises France ↔ Maroc" />
           </View>
 
           {/* Centered Greeting */}
@@ -250,25 +244,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
-  },
-  logoBadge: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 5,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
-    shadowRadius: 5,
-    elevation: 5,
-  },
-  logoImage: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 14,
   },
   greetingContainer: {
     alignItems: 'center',

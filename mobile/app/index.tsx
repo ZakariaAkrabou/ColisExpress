@@ -280,7 +280,6 @@ export default function AppScreen() {
       {currentRoute !== 'home' && currentRoute !== 'docs' && (
         <Header
           direction={direction}
-          onLocationPress={() => setCurrentRoute('locations')}
           onDocsPress={() => setCurrentRoute('docs')}
         />
       )}

@@ -748,7 +748,7 @@ export default function SettingsPage({
                 icon={<Info size={18} color={C.textMuted} strokeWidth={2.2} />}
                 iconBg={C.divider}
                 title="Version"
-                subtitle="ColisExpress Mobile"
+                subtitle="CASMOH Mobile"
                 right={
                   <View style={styles.versionBadge}>
                     <Text style={styles.versionBadgeText}>v{Constants.expoConfig?.version || '1.0.0'}</Text>
@@ -792,7 +792,7 @@ export default function SettingsPage({
             </View>
             <Text style={styles.modalTitle}>Accès à vos fichiers</Text>
             <Text style={styles.modalText}>
-              ColisExpress a besoin d'accéder à vos dossiers pour que vous puissiez choisir
+              CASMOH a besoin d'accéder à vos dossiers pour que vous puissiez choisir
               l'archive ZIP de sauvegarde des colis à importer.{'\n\n'}
               Seul le fichier que vous sélectionnez sera envoyé.
             </Text>

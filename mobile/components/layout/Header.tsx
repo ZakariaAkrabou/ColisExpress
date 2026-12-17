@@ -1,84 +1,41 @@
 import React from 'react';
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  Platform,
-  StatusBar,
-  Image,
-} from 'react-native';
-import { MapPin, FileText } from 'lucide-react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { ArrowRight, FileText } from 'lucide-react-native';
+import { BRAND, BrandMark } from '../common/Brand';
 
 export interface HeaderProps {
   direction?: 'MA_TO_FR' | 'FR_TO_MA';
-  onMenuPress?: () => void;
-  onNotificationPress?: () => void;
-  unreadNotifications?: boolean | number;
-  title?: string;
-  subtitle?: string;
-  location?: string;
-  onLocationPress?: () => void;
+  /** Opens the documents / print page; the button is hidden when not given */
   onDocsPress?: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({
-  direction = 'MA_TO_FR',
-  onNotificationPress,
-  unreadNotifications = true,
-  title = 'ColisExpress',
-  subtitle,
-  location,
-  onLocationPress,
-  onDocsPress,
-}) => {
-  const displayLocation =
-    location ||
-    subtitle ||
-    (direction === 'MA_TO_FR' ? 'Maroc ➔ France' : 'France ➔ Maroc');
+/** App header: same blue as the home page, logo in its exact colors, active route, documents. */
+export const Header: React.FC<HeaderProps> = ({ direction = 'MA_TO_FR', onDocsPress }) => {
+  const [from, to] = direction === 'MA_TO_FR' ? ['Maroc', 'France'] : ['France', 'Maroc'];
 
   return (
-    <View style={styles.headerWrapper} className="bg-blue-700 pt-3 pb-3 px-4 shadow-md">
-      <View style={styles.headerContainer} className="flex-row items-center justify-between">
-        {/* Left: Brand Logo & Title */}
-        <View style={styles.brandContainer} className="flex-row items-center space-x-2.5 flex-1">
-          <View style={styles.logoBadge}>
-            <Image
-              source={require('../../assets/logo.png')}
-              style={styles.logoImage}
-              resizeMode="contain"
-            />
-          </View>
-          <View style={styles.titleContainer}>
-            <Text style={styles.titleText} className="text-white text-lg font-bold tracking-tight">
-              {title}
-            </Text>
+    <View style={styles.header}>
+      <BrandMark size={38} tagline="Colis & valises" />
 
-            {/* Active route (Maroc ➔ France / France ➔ Maroc) */}
-            <View style={styles.locationRow}>
-              <MapPin size={13} color="#93c5fd" strokeWidth={2.4} style={styles.pinIcon} />
-              <Text style={styles.subtitleText} numberOfLines={1}>
-                {displayLocation}
-              </Text>
-            </View>
-          </View>
+      <View style={styles.right}>
+        <View style={styles.routePill} accessibilityLabel={`Trajet ${from} vers ${to}`}>
+          <Text style={styles.routeText}>{from}</Text>
+          <ArrowRight size={13} color="#BFDBFE" strokeWidth={2.6} style={styles.routeArrow} />
+          <Text style={styles.routeText}>{to}</Text>
         </View>
 
-        {/* Right Actions */}
-        <View style={styles.rightActions}>
-          {onDocsPress ? (
-            <TouchableOpacity
-              onPress={onDocsPress}
-              activeOpacity={0.7}
-              style={styles.actionButton}
-              accessibilityLabel="Documents & Impression"
-              accessibilityRole="button"
-            >
-              <FileText size={18} color="#FFFFFF" strokeWidth={2.2} />
-            </TouchableOpacity>
-          ) : null}
-
-        </View>
+        {onDocsPress ? (
+          <TouchableOpacity
+            onPress={onDocsPress}
+            activeOpacity={0.75}
+            style={styles.docsButton}
+            accessibilityLabel="Documents et impression"
+            accessibilityRole="button"
+            hitSlop={6}
+          >
+            <FileText size={18} color="#FFFFFF" strokeWidth={2.2} />
+          </TouchableOpacity>
+        ) : null}
       </View>
     </View>
   );
@@ -87,104 +44,48 @@ export const Header: React.FC<HeaderProps> = ({
 export default Header;
 
 const styles = StyleSheet.create({
-  headerWrapper: {
-    backgroundColor: '#1d4ed8',
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 8 : 12,
-    paddingBottom: 14,
-    paddingHorizontal: 18,
-  },
-  headerContainer: {
+  header: {
+    backgroundColor: BRAND.blue,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(255, 255, 255, 0.12)',
   },
-  brandContainer: {
+  right: {
     flexDirection: 'row',
     alignItems: 'center',
-    flex: 1,
+    gap: 8,
   },
-  logoBadge: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: '#FFFFFF',
+  routePill: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    padding: 3,
-    shadowColor: '#1e40af',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.35,
-    shadowRadius: 3,
-    elevation: 3,
+    paddingHorizontal: 12,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
   },
-  logoImage: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 10,
-  },
-  titleContainer: {
-    marginLeft: 12,
-    justifyContent: 'center',
-  },
-  titleText: {
+  routeText: {
     color: '#FFFFFF',
-    fontSize: 19,
+    fontSize: 12.5,
     fontWeight: '700',
-    letterSpacing: 0.3,
   },
-  locationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 2,
+  routeArrow: {
+    marginHorizontal: 5,
   },
-  pinIcon: {
-    marginRight: 3,
-  },
-  subtitleText: {
-    color: '#dbeafe',
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  rightActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  actionButton: {
-    width: 36,
-    height: 36,
+  docsButton: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    marginRight: 4,
-  },
-  locationButton: {
-    width: 36,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    marginRight: 4,
-  },
-  notificationButton: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 20,
-    position: 'relative',
-  },
-  notificationDot: {
-    position: 'absolute',
-    top: 7,
-    right: 7,
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    backgroundColor: '#fb7185',
-    borderWidth: 1.5,
-    borderColor: '#1d4ed8',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
   },
 });

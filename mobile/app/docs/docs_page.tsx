@@ -7,29 +7,22 @@ import {
   ScrollView,
   TextInput,
   ActivityIndicator,
-  Modal,
 } from 'react-native';
 import {
-  FileText,
   Printer,
   Share2,
   ChevronDown,
-  ChevronUp,
   Search,
   MapPin,
   Package,
   Layers,
-  ArrowRight,
   ArrowLeft,
-  Filter,
-  CheckCircle2,
-  AlertCircle,
-  Eye,
-  X,
+  ArrowRight,
   Scale,
   Coins,
   Home,
   AlertTriangle,
+  X,
 } from 'lucide-react-native';
 import { Colis } from '../colis/create-colis';
 import { useColis } from '../../hooks/useColis';
@@ -46,11 +39,28 @@ import {
   printHtmlContent,
   sharePdfFile,
 } from './printService';
+import { BRAND } from '../../components/common/Brand';
 
 export interface DocsPageProps {
   direction?: 'MA_TO_FR' | 'FR_TO_MA';
   onNavigateToColis?: () => void;
 }
+
+/* Palette shared with the rest of the app */
+const C = {
+  blue: BRAND.blue,
+  primary: '#2563EB',
+  primarySoft: '#EFF6FF',
+  border: '#E2E8F0',
+  bg: '#F8FAFC',
+  text: '#0F172A',
+  muted: '#64748B',
+  faint: '#94A3B8',
+  green: '#059669',
+  greenSoft: '#ECFDF5',
+  amber: '#B45309',
+  amberSoft: '#FFFBEB',
+};
 
 export default function DocsPage({
   direction = 'MA_TO_FR',
@@ -64,7 +74,9 @@ export default function DocsPage({
   const [selectedCityFilter, setSelectedCityFilter] = useState<string>('all');
   const [expandedCities, setExpandedCities] = useState<Record<string, boolean>>({});
   const [isProcessing, setIsProcessing] = useState(false);
-  const [previewHTML, setPreviewHTML] = useState<string | null>(null);
+
+  const [fromCountry, toCountry] =
+    direction === 'MA_TO_FR' ? ['Maroc', 'France'] : ['France', 'Maroc'];
 
   // Grouped cities list
   const cityGroups = useMemo(() => {
@@ -93,7 +105,8 @@ export default function DocsPage({
         g.city.toLowerCase().includes(q) ||
         g.colis.some(
           (c) =>
-            c.id.toLowerCase().includes(q) ||
+            (c.noColis || '').toLowerCase().includes(q) ||
+            (c.ncommand || '').toLowerCase().includes(q) ||
             c.senderName.toLowerCase().includes(q) ||
             c.receiverName.toLowerCase().includes(q)
         );
@@ -101,6 +114,9 @@ export default function DocsPage({
       return matchesPill && matchesSearch;
     });
   }, [cityGroups, selectedCityFilter, searchQuery]);
+
+  const allExpanded =
+    filteredGroups.length > 0 && filteredGroups.every((g) => expandedCities[g.city]);
 
   // Toggle city collapse
   const toggleCityExpand = (city: string) => {
@@ -112,7 +128,6 @@ export default function DocsPage({
 
   // Expand all / Collapse all
   const toggleAllExpand = () => {
-    const allExpanded = filteredGroups.every((g) => expandedCities[g.city]);
     const newState: Record<string, boolean> = {};
     filteredGroups.forEach((g) => {
       newState[g.city] = !allExpanded;
@@ -134,7 +149,7 @@ export default function DocsPage({
     if (cityGroups.length === 0) return;
     setIsProcessing(true);
     const html = generateAllCitiesPrintHTML(cityGroups, groupMode, direction);
-    await sharePdfFile(html, `ColisExpress_Feuilles_Par_Villes.pdf`);
+    await sharePdfFile(html, `CASMOH_Feuilles_Par_Villes.pdf`);
     setIsProcessing(false);
   };
 
@@ -150,7 +165,7 @@ export default function DocsPage({
   const handleShareCity = async (group: CityColisGroup) => {
     setIsProcessing(true);
     const html = generateCityPrintHTML(group, groupMode, direction);
-    await sharePdfFile(html, `ColisExpress_${group.city}.pdf`);
+    await sharePdfFile(html, `CASMOH_${group.city}.pdf`);
     setIsProcessing(false);
   };
 
@@ -167,31 +182,40 @@ export default function DocsPage({
     return formatCitySummaryText(colisList, groupMode);
   }, [colisList, groupMode]);
 
+  const noData = cityGroups.length === 0;
+
+  const stats = [
+    { label: 'Colis', value: String(totalParcels), Icon: Package },
+    { label: 'Villes', value: String(cityGroups.length), Icon: MapPin },
+    { label: 'Poids total', value: `${totalWeight} kg`, Icon: Scale },
+    { label: 'Montant', value: `${totalPrice} MAD`, Icon: Coins },
+  ];
+
   return (
     <View style={styles.container}>
-      {/* Header Bar */}
+      {/* ── Header ─────────────────────────────────────────── */}
       <View style={styles.header}>
-        <View style={styles.headerContent}>
-          <View style={styles.headerTitleRow}>
-            {onNavigateToColis && (
-              <TouchableOpacity
-                onPress={onNavigateToColis}
-                style={styles.backButton}
-                activeOpacity={0.7}
-                accessibilityLabel="Retour aux colis"
-              >
-                <ArrowLeft size={20} color="#ffffff" strokeWidth={2.4} />
-              </TouchableOpacity>
-            )}
-            <View style={styles.iconCircle}>
-              <FileText size={22} color="#1d4ed8" strokeWidth={2.5} />
-            </View>
-            <View>
-              <Text style={styles.headerTitle}>Documents & Impression</Text>
-              <Text style={styles.headerSubtitle}>
-                Bordereaux par ville • {direction === 'MA_TO_FR' ? 'Maroc ➔ France' : 'France ➔ Maroc'}
-              </Text>
-            </View>
+        {onNavigateToColis ? (
+          <TouchableOpacity
+            onPress={onNavigateToColis}
+            style={styles.headerIconBtn}
+            activeOpacity={0.75}
+            accessibilityLabel="Retour aux colis"
+            accessibilityRole="button"
+            hitSlop={6}
+          >
+            <ArrowLeft size={20} color="#FFFFFF" strokeWidth={2.4} />
+          </TouchableOpacity>
+        ) : null}
+
+        <View style={styles.headerText}>
+          <Text style={styles.headerTitle}>Documents & Impression</Text>
+          <View style={styles.headerRoute}>
+            <Text style={styles.headerRouteText}>{fromCountry}</Text>
+            <ArrowRight size={12} color="#BFDBFE" strokeWidth={2.6} style={{ marginHorizontal: 4 }} />
+            <Text style={styles.headerRouteText}>{toCountry}</Text>
+            <Text style={styles.headerRouteSep}>•</Text>
+            <Text style={styles.headerRouteText}>Bordereaux par ville</Text>
           </View>
         </View>
       </View>
@@ -200,188 +224,172 @@ export default function DocsPage({
         style={styles.scrollArea}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
-        {/* Top Summary Statistics Banner */}
-        <View style={styles.statsCard}>
-          <View style={styles.statsRow}>
-            <View style={styles.statBox}>
-              <Text style={styles.statValue}>{totalParcels}</Text>
-              <Text style={styles.statLabel}>Total Colis</Text>
+        {/* ── Overview ───────────────────────────────────────── */}
+        <View style={styles.statsGrid}>
+          {stats.map(({ label, value, Icon }) => (
+            <View key={label} style={styles.statCard}>
+              <View style={styles.statIcon}>
+                <Icon size={16} color={C.primary} strokeWidth={2.3} />
+              </View>
+              <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
+                {value}
+              </Text>
+              <Text style={styles.statLabel}>{label}</Text>
             </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statBox}>
-              <Text style={styles.statValue}>{cityGroups.length}</Text>
-              <Text style={styles.statLabel}>Villes</Text>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statBox}>
-              <Text style={styles.statValue}>{totalWeight} kg</Text>
-              <Text style={styles.statLabel}>Poids Total</Text>
-            </View>
-            <View style={styles.statDivider} />
-            <View style={styles.statBox}>
-              <Text style={styles.statValue}>{totalPrice} DH</Text>
-              <Text style={styles.statLabel}>Montant</Text>
-            </View>
-          </View>
+          ))}
+        </View>
 
-          {/* Quick Summary Pill Banner */}
-          <View style={styles.summaryTextPill}>
-            <Layers size={14} color="#1d4ed8" style={{ marginRight: 6 }} />
-            <Text style={styles.summaryTextPillContent} numberOfLines={2}>
+        {summaryText ? (
+          <View style={styles.summaryRow}>
+            <Layers size={14} color={C.muted} style={{ marginRight: 8, marginTop: 1 }} />
+            <Text style={styles.summaryText} numberOfLines={2}>
               {summaryText}
             </Text>
           </View>
+        ) : null}
+
+        {/* ── Grouping ───────────────────────────────────────── */}
+        <Text style={styles.sectionLabel}>Grouper par</Text>
+        <View style={styles.segment}>
+          {(
+            [
+              { key: 'origin', label: 'Ville de départ' },
+              { key: 'destination', label: "Ville d'arrivée" },
+            ] as { key: CityGroupingMode; label: string }[]
+          ).map(({ key, label }) => {
+            const active = groupMode === key;
+            return (
+              <TouchableOpacity
+                key={key}
+                style={[styles.segmentItem, active && styles.segmentItemActive]}
+                onPress={() => setGroupMode(key)}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+              >
+                <MapPin size={14} color={active ? C.primary : C.muted} strokeWidth={2.3} />
+                <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+                  {label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
 
-        {/* Grouping Mode Switcher */}
-        <View style={styles.modeSwitcherContainer}>
-          <Text style={styles.sectionLabel}>Grouper les colis par :</Text>
-          <View style={styles.modeSwitcher}>
-            <TouchableOpacity
-              style={[styles.modeButton, groupMode === 'origin' && styles.modeButtonActive]}
-              onPress={() => setGroupMode('origin')}
-              activeOpacity={0.8}
-            >
-              <MapPin
-                size={14}
-                color={groupMode === 'origin' ? '#ffffff' : '#64748b'}
-                style={{ marginRight: 6 }}
-              />
-              <Text style={[styles.modeButtonText, groupMode === 'origin' && styles.modeButtonTextActive]}>
-                Ville de Départ (Origine)
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.modeButton, groupMode === 'destination' && styles.modeButtonActive]}
-              onPress={() => setGroupMode('destination')}
-              activeOpacity={0.8}
-            >
-              <MapPin
-                size={14}
-                color={groupMode === 'destination' ? '#ffffff' : '#64748b'}
-                style={{ marginRight: 6 }}
-              />
-              <Text style={[styles.modeButtonText, groupMode === 'destination' && styles.modeButtonTextActive]}>
-                Ville d'Arrivée (Dest.)
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Master Print & Share Actions Card */}
-        <View style={styles.masterActionCard}>
-          <View style={styles.masterHeader}>
-            <View style={styles.badgeRule}>
-              <Text style={styles.badgeRuleText}>Règle d'impression</Text>
+        {/* ── Bulk print ─────────────────────────────────────── */}
+        <View style={styles.card}>
+          <View style={styles.cardTitleRow}>
+            <View style={styles.cardTitleIcon}>
+              <Printer size={16} color="#FFFFFF" strokeWidth={2.3} />
             </View>
-            <Text style={styles.masterNotice}>
-              Chaque ville est imprimée sur sa propre page séparée
-            </Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardTitle}>Impression groupée</Text>
+              <Text style={styles.cardSubtitle}>Chaque ville est imprimée sur sa propre page</Text>
+            </View>
           </View>
 
-          <View style={styles.masterButtonsRow}>
-            {/* Primary Print All Button */}
-            <TouchableOpacity
-              style={[styles.masterPrintBtn, isProcessing && styles.btnDisabled]}
-              onPress={handlePrintAllCities}
-              disabled={isProcessing}
-              activeOpacity={0.85}
-            >
-              {isProcessing ? (
-                <ActivityIndicator color="#ffffff" size="small" />
-              ) : (
-                <>
-                  <Printer size={18} color="#ffffff" style={{ marginRight: 8 }} />
-                  <View>
-                    <Text style={styles.masterPrintBtnText}>Imprimer Toutes les Villes</Text>
-                    <Text style={styles.masterPrintBtnSub}>1 page par ville (Agadir, Casa...)</Text>
-                  </View>
-                </>
-              )}
-            </TouchableOpacity>
-
-            {/* Share PDF Button */}
-            <TouchableOpacity
-              style={[styles.masterShareBtn, isProcessing && styles.btnDisabled]}
-              onPress={handleShareAllCities}
-              disabled={isProcessing}
-              activeOpacity={0.85}
-            >
-              <Share2 size={16} color="#1d4ed8" style={{ marginRight: 6 }} />
-              <Text style={styles.masterShareBtnText}>Exporter PDF</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Search Bar & Filter Pills */}
-        <View style={styles.searchSection}>
-          <View style={styles.searchBox}>
-            <Search size={16} color="#94a3b8" style={{ marginRight: 8 }} />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Rechercher une ville, n° colis, client..."
-              placeholderTextColor="#94a3b8"
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              clearButtonMode="while-editing"
-            />
-          </View>
-
-          {/* City Filter Pills */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.pillsScroll}
-            contentContainerStyle={styles.pillsContainer}
+          <TouchableOpacity
+            style={[styles.primaryBtn, (isProcessing || noData) && styles.btnDisabled]}
+            onPress={handlePrintAllCities}
+            disabled={isProcessing || noData}
+            activeOpacity={0.85}
           >
-            <TouchableOpacity
-              style={[styles.pill, selectedCityFilter === 'all' && styles.pillActive]}
-              onPress={() => setSelectedCityFilter('all')}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.pillText, selectedCityFilter === 'all' && styles.pillTextActive]}>
-                Toutes ({cityGroups.length})
-              </Text>
-            </TouchableOpacity>
+            {isProcessing ? (
+              <ActivityIndicator color="#FFFFFF" size="small" />
+            ) : (
+              <>
+                <Printer size={17} color="#FFFFFF" strokeWidth={2.3} />
+                <Text style={styles.primaryBtnText}>Imprimer toutes les villes</Text>
+              </>
+            )}
+          </TouchableOpacity>
 
-            {cityGroups.map((g) => {
-              const isActive = selectedCityFilter.toLowerCase() === g.city.toLowerCase();
-              return (
-                <TouchableOpacity
-                  key={g.city}
-                  style={[styles.pill, isActive && styles.pillActive]}
-                  onPress={() => setSelectedCityFilter(isActive ? 'all' : g.city)}
-                  activeOpacity={0.7}
-                >
-                  <Text style={[styles.pillText, isActive && styles.pillTextActive]}>
-                    {g.city} ({g.count})
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
-
-        {/* List Header */}
-        <View style={styles.listHeaderRow}>
-          <Text style={styles.listHeaderTitle}>
-            Villes & Détail des Colis ({filteredGroups.length})
-          </Text>
-          <TouchableOpacity onPress={toggleAllExpand} activeOpacity={0.7}>
-            <Text style={styles.expandAllText}>
-              {filteredGroups.every((g) => expandedCities[g.city]) ? 'Tout replier' : 'Tout déplier'}
-            </Text>
+          <TouchableOpacity
+            style={[styles.secondaryBtn, (isProcessing || noData) && styles.btnDisabled]}
+            onPress={handleShareAllCities}
+            disabled={isProcessing || noData}
+            activeOpacity={0.85}
+          >
+            <Share2 size={16} color={C.primary} strokeWidth={2.3} />
+            <Text style={styles.secondaryBtnText}>Exporter en PDF</Text>
           </TouchableOpacity>
         </View>
 
-        {/* City Cards */}
+        {/* ── Search & city filter ───────────────────────────── */}
+        <View style={styles.searchBox}>
+          <Search size={17} color={C.faint} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Ville, N° colis, client…"
+            placeholderTextColor={C.faint}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            autoCorrect={false}
+            returnKeyType="search"
+          />
+          {searchQuery ? (
+            <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={8} accessibilityLabel="Effacer">
+              <X size={16} color={C.faint} />
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.chipsScroll}
+          contentContainerStyle={styles.chipsRow}
+        >
+          {[{ city: 'all', label: 'Toutes', count: cityGroups.length }, ...cityGroups.map((g) => ({
+            city: g.city,
+            label: g.city,
+            count: g.count,
+          }))].map(({ city, label, count }) => {
+            const active =
+              city === 'all'
+                ? selectedCityFilter === 'all'
+                : selectedCityFilter.toLowerCase() === city.toLowerCase();
+            return (
+              <TouchableOpacity
+                key={city}
+                style={[styles.chip, active && styles.chipActive]}
+                onPress={() =>
+                  setSelectedCityFilter(city === 'all' || active ? 'all' : city)
+                }
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
+                <View style={[styles.chipCount, active && styles.chipCountActive]}>
+                  <Text style={[styles.chipCountText, active && styles.chipCountTextActive]}>
+                    {count}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+
+        {/* ── City list ──────────────────────────────────────── */}
+        <View style={styles.listHeader}>
+          <Text style={styles.listTitle}>
+            Villes <Text style={styles.listTitleCount}>({filteredGroups.length})</Text>
+          </Text>
+          {filteredGroups.length > 0 ? (
+            <TouchableOpacity onPress={toggleAllExpand} activeOpacity={0.7} hitSlop={8}>
+              <Text style={styles.linkText}>{allExpanded ? 'Tout replier' : 'Tout déplier'}</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
         {filteredGroups.length === 0 ? (
           <View style={styles.emptyState}>
-            <Package size={36} color="#94a3b8" />
-            <Text style={styles.emptyStateTitle}>Aucun colis trouvé</Text>
-            <Text style={styles.emptyStateSubtitle}>
+            <View style={styles.emptyIcon}>
+              <Package size={26} color={C.faint} />
+            </View>
+            <Text style={styles.emptyTitle}>Aucun colis trouvé</Text>
+            <Text style={styles.emptySubtitle}>
               Aucun colis ne correspond à vos critères de recherche.
             </Text>
           </View>
@@ -390,141 +398,129 @@ export default function DocsPage({
             const isExpanded = !!expandedCities[group.city];
             return (
               <View key={group.city} style={styles.cityCard}>
-                {/* City Card Header */}
                 <TouchableOpacity
-                  style={styles.cityCardHeader}
+                  style={styles.cityHeader}
                   onPress={() => toggleCityExpand(group.city)}
                   activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: isExpanded }}
                 >
-                  <View style={styles.cityCardHeaderLeft}>
-                    <View style={styles.cityBadgeIcon}>
-                      <MapPin size={18} color="#1d4ed8" />
+                  <View style={styles.cityIcon}>
+                    <MapPin size={18} color={C.primary} strokeWidth={2.3} />
+                  </View>
+
+                  <View style={{ flex: 1 }}>
+                    <View style={styles.cityNameRow}>
+                      <Text style={styles.cityName} numberOfLines={1}>
+                        {group.city}
+                      </Text>
+                      <View style={styles.countBadge}>
+                        <Text style={styles.countBadgeText}>{group.count} colis</Text>
+                      </View>
                     </View>
-                    <View>
-                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <Text style={styles.cityNameText}>{group.city}</Text>
-                        <View style={styles.colisCountBadge}>
-                          <Text style={styles.colisCountText}>
-                            {group.count} {group.count > 1 ? 'colis' : 'colis'}
-                          </Text>
+                    <View style={styles.cityMetaRow}>
+                      <Text style={styles.cityMeta}>
+                        {Math.round(group.totalWeight * 10) / 10} kg · {group.totalPrice} MAD
+                      </Text>
+                      {group.unpaidCount > 0 ? (
+                        <View style={styles.unpaidTag}>
+                          <AlertTriangle size={10} color={C.amber} strokeWidth={2.6} />
+                          <Text style={styles.unpaidTagText}>{group.unpaidCount} non payé(s)</Text>
                         </View>
-                      </View>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}>
-                        <Text style={styles.cityMetaText}>
-                          Poids : {Math.round(group.totalWeight * 10) / 10} kg • Total : {group.totalPrice} MAD
-                        </Text>
-                        {group.unpaidCount > 0 ? (
-                          <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: 4 }}>
-                            <Text style={styles.cityMetaText}>• </Text>
-                            <AlertTriangle size={11} color="#d97706" strokeWidth={2.4} style={{ marginRight: 3 }} />
-                            <Text style={[styles.cityMetaText, { color: '#d97706', fontWeight: '700' }]}>
-                              {group.unpaidCount} non payé(s)
-                            </Text>
-                          </View>
-                        ) : null}
-                      </View>
+                      ) : null}
                     </View>
                   </View>
 
-                  <View style={styles.cityCardHeaderRight}>
-                    {isExpanded ? (
-                      <ChevronUp size={20} color="#64748b" />
-                    ) : (
-                      <ChevronDown size={20} color="#64748b" />
-                    )}
+                  <View style={[styles.chevron, isExpanded && styles.chevronOpen]}>
+                    <ChevronDown size={18} color={C.muted} />
                   </View>
                 </TouchableOpacity>
 
-                {/* City Specific Print Buttons Toolbar */}
-                <View style={styles.cityActionToolbar}>
+                <View style={styles.cityActions}>
                   <TouchableOpacity
-                    style={styles.cityPrintButton}
+                    style={[styles.cityPrintBtn, isProcessing && styles.btnDisabled]}
                     onPress={() => handlePrintCity(group)}
-                    activeOpacity={0.8}
+                    disabled={isProcessing}
+                    activeOpacity={0.85}
                   >
-                    <Printer size={14} color="#1d4ed8" style={{ marginRight: 6 }} />
-                    <Text style={styles.cityPrintButtonText}>
-                      Imprimer {group.city} ({group.count})
+                    <Printer size={14} color={C.primary} strokeWidth={2.3} />
+                    <Text style={styles.cityPrintText} numberOfLines={1}>
+                      Imprimer {group.city}
                     </Text>
                   </TouchableOpacity>
-
                   <TouchableOpacity
-                    style={styles.cityShareButton}
+                    style={[styles.cityPdfBtn, isProcessing && styles.btnDisabled]}
                     onPress={() => handleShareCity(group)}
-                    activeOpacity={0.8}
+                    disabled={isProcessing}
+                    activeOpacity={0.85}
                   >
-                    <Share2 size={14} color="#475569" style={{ marginRight: 4 }} />
-                    <Text style={styles.cityShareButtonText}>PDF</Text>
+                    <Share2 size={14} color={C.muted} strokeWidth={2.3} />
+                    <Text style={styles.cityPdfText}>PDF</Text>
                   </TouchableOpacity>
                 </View>
 
-                {/* Expanded Colis List */}
                 {isExpanded && (
-                  <View style={styles.parcelsListContainer}>
-                    <View style={styles.parcelsListDivider} />
+                  <View style={styles.parcelList}>
                     {group.colis.map((item, idx) => {
                       const isPaid = item.isPaid !== false;
+                      const isHome = item.isADomicile !== false;
                       return (
-                        <View key={item.id} style={styles.parcelRow}>
-                          <View style={styles.parcelIndexBadge}>
+                        <View
+                          key={item.id}
+                          style={[styles.parcelRow, idx > 0 && styles.parcelRowBorder]}
+                        >
+                          <View style={styles.parcelIndex}>
                             <Text style={styles.parcelIndexText}>{idx + 1}</Text>
                           </View>
 
-                          <View style={styles.parcelInfo}>
-                            <View style={styles.parcelTopLine}>
-                              <Text style={styles.parcelTrackingId}>{item.id}</Text>
-                              <View
-                                style={[
-                                  styles.miniPaidBadge,
-                                  isPaid ? styles.miniPaidSuccess : styles.miniPaidDanger,
-                                ]}
-                              >
-                                <Text
-                                  style={[
-                                    styles.miniPaidText,
-                                    isPaid ? styles.miniPaidTextSuccess : styles.miniPaidTextDanger,
-                                  ]}
-                                >
+                          <View style={{ flex: 1 }}>
+                            <View style={styles.parcelTop}>
+                              <Text style={styles.parcelNumber} selectable>
+                                {item.noColis || item.ncommand}
+                              </Text>
+                              <View style={[styles.paidTag, isPaid ? styles.paidTagOk : styles.paidTagNo]}>
+                                <Text style={[styles.paidTagText, { color: isPaid ? C.green : C.amber }]}>
                                   {isPaid ? 'Payé' : 'Non payé'}
                                 </Text>
                               </View>
                             </View>
 
-                            <View style={styles.parcelRouteText}>
-                              <Text style={styles.parcelSender}>De: {item.senderName} ({item.fromCity})</Text>
-                              <Text style={styles.parcelReceiver}>À: {item.receiverName} ({item.toCity})</Text>
-                            </View>
+                            <Text style={styles.parcelPeople} numberOfLines={1}>
+                              {item.senderName}
+                              <Text style={styles.parcelCity}> ({item.fromCity})</Text>
+                              <Text style={styles.parcelArrow}>  →  </Text>
+                              {item.receiverName}
+                              <Text style={styles.parcelCity}> ({item.toCity})</Text>
+                            </Text>
 
-                            <View style={styles.parcelDetailsRow}>
-                              <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 10 }}>
-                                <Scale size={11} color="#64748b" strokeWidth={2.2} style={{ marginRight: 3 }} />
-                                <Text style={styles.parcelSpecText}>{item.weight} kg</Text>
+                            <View style={styles.specRow}>
+                              <View style={styles.spec}>
+                                <Scale size={11} color={C.muted} strokeWidth={2.2} />
+                                <Text style={styles.specText}>{item.weight} kg</Text>
                               </View>
-                              <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 10 }}>
-                                <Coins size={11} color="#64748b" strokeWidth={2.2} style={{ marginRight: 3 }} />
-                                <Text style={styles.parcelSpecText}>{item.price} MAD</Text>
+                              <View style={styles.spec}>
+                                <Coins size={11} color={C.muted} strokeWidth={2.2} />
+                                <Text style={styles.specText}>{item.price} MAD</Text>
                               </View>
-                              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                {item.isADomicile !== false ? (
-                                  <Home size={11} color="#64748b" strokeWidth={2.2} style={{ marginRight: 3 }} />
+                              <View style={styles.spec}>
+                                {isHome ? (
+                                  <Home size={11} color={C.muted} strokeWidth={2.2} />
                                 ) : (
-                                  <Package size={11} color="#64748b" strokeWidth={2.2} style={{ marginRight: 3 }} />
+                                  <Package size={11} color={C.muted} strokeWidth={2.2} />
                                 )}
-                                <Text style={styles.parcelSpecText}>
-                                  {item.isADomicile !== false ? 'Domicile' : 'Relais'}
-                                </Text>
+                                <Text style={styles.specText}>{isHome ? 'Domicile' : 'Relais'}</Text>
                               </View>
                             </View>
                           </View>
 
-                          {/* Print single parcel ticket button */}
                           <TouchableOpacity
                             style={styles.parcelPrintBtn}
                             onPress={() => handlePrintSingleColis(item)}
-                            activeOpacity={0.7}
-                            accessibilityLabel="Imprimer reçu colis"
+                            disabled={isProcessing}
+                            activeOpacity={0.75}
+                            accessibilityLabel="Imprimer le reçu du colis"
                           >
-                            <Printer size={14} color="#2563eb" />
+                            <Printer size={15} color={C.primary} strokeWidth={2.3} />
                           </TouchableOpacity>
                         </View>
                       );
@@ -536,544 +532,584 @@ export default function DocsPage({
           })
         )}
 
-        <View style={{ height: 40 }} />
+        <View style={{ height: 32 }} />
       </ScrollView>
     </View>
   );
 }
 
+const cardShadow = {
+  shadowColor: '#0F172A',
+  shadowOffset: { width: 0, height: 1 },
+  shadowOpacity: 0.05,
+  shadowRadius: 3,
+  elevation: 1,
+};
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: C.bg,
   },
+
+  /* Header */
   header: {
-    backgroundColor: '#1d4ed8',
-    paddingTop: 12,
-    paddingBottom: 16,
+    backgroundColor: C.blue,
+    flexDirection: 'row',
+    alignItems: 'center',
     paddingHorizontal: 16,
-    borderBottomLeftRadius: 18,
-    borderBottomRightRadius: 18,
-    shadowColor: '#1d4ed8',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 6,
+    paddingTop: 10,
+    paddingBottom: 14,
   },
-  headerContent: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  headerTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  backButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+  headerIconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 10,
-  },
-  iconCircle: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: '#eff6ff',
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
     marginRight: 12,
   },
+  headerText: {
+    flex: 1,
+  },
   headerTitle: {
-    color: '#ffffff',
+    color: '#FFFFFF',
     fontSize: 18,
     fontWeight: '800',
-    letterSpacing: -0.3,
+    letterSpacing: -0.2,
   },
-  headerSubtitle: {
-    color: '#bfdbfe',
-    fontSize: 11.5,
-    fontWeight: '500',
-    marginTop: 2,
+  headerRoute: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 3,
   },
+  headerRouteText: {
+    color: '#BFDBFE',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  headerRouteSep: {
+    color: '#BFDBFE',
+    marginHorizontal: 6,
+    fontSize: 12,
+  },
+
   scrollArea: {
     flex: 1,
   },
   scrollContent: {
-    padding: 14,
+    padding: 16,
   },
-  statsCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    padding: 14,
+
+  /* Overview */
+  statsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 10,
+  },
+  statCard: {
+    width: '48.5%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    marginBottom: 14,
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
+    borderColor: C.border,
+    padding: 14,
+    ...cardShadow,
   },
-  statsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingVertical: 4,
-  },
-  statBox: {
-    alignItems: 'center',
-    flex: 1,
-  },
-  statValue: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: '#1d4ed8',
-  },
-  statLabel: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#64748b',
-    marginTop: 2,
-    textTransform: 'uppercase',
-  },
-  statDivider: {
-    width: 1,
-    height: 28,
-    backgroundColor: '#e2e8f0',
-  },
-  summaryTextPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#eff6ff',
-    borderWidth: 1,
-    borderColor: '#dbeafe',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    marginTop: 10,
-  },
-  summaryTextPillContent: {
-    fontSize: 11,
-    color: '#1e40af',
-    fontWeight: '600',
-    flex: 1,
-  },
-  modeSwitcherContainer: {
-    marginBottom: 14,
-  },
-  sectionLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#475569',
-    marginBottom: 6,
-    marginLeft: 2,
-  },
-  modeSwitcher: {
-    flexDirection: 'row',
-    backgroundColor: '#e2e8f0',
-    borderRadius: 12,
-    padding: 3,
-  },
-  modeButton: {
-    flex: 1,
-    flexDirection: 'row',
+  statIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    backgroundColor: C.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 8,
-    borderRadius: 9,
-  },
-  modeButtonActive: {
-    backgroundColor: '#1d4ed8',
-    shadowColor: '#1d4ed8',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  modeButtonText: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: '#64748b',
-  },
-  modeButtonTextActive: {
-    color: '#ffffff',
-    fontWeight: '700',
-  },
-  masterActionCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    padding: 14,
-    borderWidth: 1.5,
-    borderColor: '#bfdbfe',
-    marginBottom: 16,
-    shadowColor: '#1d4ed8',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-    elevation: 3,
-  },
-  masterHeader: {
     marginBottom: 10,
   },
-  badgeRule: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#fef3c7',
-    borderWidth: 1,
-    borderColor: '#fde68a',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-    marginBottom: 4,
+  statValue: {
+    color: C.text,
+    fontSize: 19,
+    fontWeight: '800',
+    letterSpacing: -0.3,
   },
-  badgeRuleText: {
-    color: '#b45309',
-    fontSize: 9.5,
-    fontWeight: '700',
-    textTransform: 'uppercase',
+  statLabel: {
+    color: C.muted,
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 2,
   },
-  masterNotice: {
+  summaryRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginTop: 12,
+    paddingHorizontal: 2,
+  },
+  summaryText: {
+    flex: 1,
+    color: C.muted,
+    fontSize: 12.5,
+    lineHeight: 18,
+  },
+
+  /* Grouping */
+  sectionLabel: {
+    color: C.muted,
     fontSize: 11.5,
-    color: '#334155',
+    fontWeight: '700',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+    marginTop: 22,
+    marginBottom: 8,
+    marginLeft: 2,
+  },
+  segment: {
+    flexDirection: 'row',
+    backgroundColor: '#EEF2F7',
+    borderRadius: 12,
+    padding: 4,
+  },
+  segmentItem: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: 9,
+  },
+  segmentItemActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  segmentText: {
+    color: C.muted,
+    fontSize: 13,
     fontWeight: '600',
   },
-  masterButtonsRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  masterPrintBtn: {
-    flex: 2,
-    backgroundColor: '#1d4ed8',
-    borderRadius: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    shadowColor: '#1d4ed8',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.35,
-    shadowRadius: 6,
-    elevation: 4,
-  },
-  btnDisabled: {
-    opacity: 0.6,
-  },
-  masterPrintBtnText: {
-    color: '#ffffff',
-    fontWeight: '800',
-    fontSize: 13,
-  },
-  masterPrintBtnSub: {
-    color: '#bfdbfe',
-    fontSize: 9.5,
-    fontWeight: '500',
-  },
-  masterShareBtn: {
-    flex: 1,
-    backgroundColor: '#eff6ff',
-    borderWidth: 1,
-    borderColor: '#bfdbfe',
-    borderRadius: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-  },
-  masterShareBtnText: {
-    color: '#1d4ed8',
+  segmentTextActive: {
+    color: C.text,
     fontWeight: '700',
-    fontSize: 12,
   },
-  searchSection: {
+
+  /* Bulk print card */
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: C.border,
+    padding: 16,
+    marginTop: 18,
+    ...cardShadow,
+  },
+  cardTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     marginBottom: 14,
   },
+  cardTitleIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: C.blue,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  cardTitle: {
+    color: C.text,
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  cardSubtitle: {
+    color: C.muted,
+    fontSize: 12.5,
+    marginTop: 2,
+  },
+  primaryBtn: {
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: C.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  primaryBtnText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  secondaryBtn: {
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    backgroundColor: C.primarySoft,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 10,
+  },
+  secondaryBtnText: {
+    color: C.primary,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  btnDisabled: {
+    opacity: 0.5,
+  },
+
+  /* Search & chips */
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
+    gap: 10,
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: C.border,
+    paddingHorizontal: 14,
+    height: 46,
+    marginTop: 22,
   },
   searchInput: {
     flex: 1,
-    fontSize: 12.5,
-    color: '#0f172a',
-    padding: 0,
+    color: C.text,
+    fontSize: 14.5,
+    paddingVertical: 0,
   },
-  pillsScroll: {
-    marginHorizontal: -4,
+  chipsScroll: {
+    marginTop: 12,
+    marginHorizontal: -16,
   },
-  pillsContainer: {
-    paddingHorizontal: 4,
+  chipsRow: {
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 6,
-  },
-  pill: {
-    backgroundColor: '#ffffff',
+    paddingLeft: 12,
+    paddingRight: 6,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 20,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    borderColor: C.border,
   },
-  pillActive: {
-    backgroundColor: '#1d4ed8',
-    borderColor: '#1d4ed8',
+  chipActive: {
+    backgroundColor: C.blue,
+    borderColor: C.blue,
   },
-  pillText: {
-    fontSize: 11,
+  chipText: {
+    color: C.text,
+    fontSize: 13,
     fontWeight: '600',
-    color: '#475569',
   },
-  pillTextActive: {
-    color: '#ffffff',
+  chipTextActive: {
+    color: '#FFFFFF',
+  },
+  chipCount: {
+    minWidth: 22,
+    height: 22,
+    borderRadius: 11,
+    paddingHorizontal: 6,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipCountActive: {
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  chipCountText: {
+    color: C.muted,
+    fontSize: 11.5,
     fontWeight: '700',
   },
-  listHeaderRow: {
+  chipCountTextActive: {
+    color: '#FFFFFF',
+  },
+
+  /* City list */
+  listHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 22,
     marginBottom: 10,
     paddingHorizontal: 2,
   },
-  listHeaderTitle: {
-    fontSize: 13,
+  listTitle: {
+    color: C.text,
+    fontSize: 16,
     fontWeight: '800',
-    color: '#1e293b',
-    textTransform: 'uppercase',
-    letterSpacing: 0.3,
   },
-  expandAllText: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    color: '#2563eb',
+  listTitleCount: {
+    color: C.faint,
+    fontWeight: '700',
   },
-  cityCard: {
-    backgroundColor: '#ffffff',
+  linkText: {
+    color: C.primary,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+
+  emptyState: {
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: C.border,
+    paddingVertical: 32,
+    paddingHorizontal: 24,
+  },
+  emptyIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 16,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  emptyTitle: {
+    color: C.text,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  emptySubtitle: {
+    color: C.muted,
+    fontSize: 13,
+    textAlign: 'center',
+    marginTop: 4,
+  },
+
+  cityCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: C.border,
     marginBottom: 12,
     overflow: 'hidden',
-    shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    elevation: 2,
+    ...cardShadow,
   },
-  cityCardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 12,
-  },
-  cityCardHeaderLeft: {
+  cityHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    flex: 1,
+    padding: 14,
+    gap: 12,
   },
-  cityBadgeIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: '#eff6ff',
+  cityIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: C.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 10,
   },
-  cityNameText: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#0f172a',
-    marginRight: 8,
-  },
-  colisCountBadge: {
-    backgroundColor: '#dbeafe',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  colisCountText: {
-    color: '#1d4ed8',
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  cityMetaText: {
-    fontSize: 11,
-    color: '#64748b',
-    marginTop: 2,
-  },
-  cityCardHeaderRight: {
-    marginLeft: 8,
-  },
-  cityActionToolbar: {
+  cityNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingBottom: 10,
     gap: 8,
   },
-  cityPrintButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#eff6ff',
-    borderWidth: 1,
-    borderColor: '#bfdbfe',
-    borderRadius: 8,
-    paddingVertical: 7,
+  cityName: {
+    color: C.text,
+    fontSize: 15.5,
+    fontWeight: '800',
+    flexShrink: 1,
   },
-  cityPrintButtonText: {
-    color: '#1d4ed8',
+  countBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+    backgroundColor: '#F1F5F9',
+  },
+  countBadgeText: {
+    color: C.muted,
     fontSize: 11.5,
     fontWeight: '700',
   },
-  cityShareButton: {
+  cityMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 4,
+  },
+  cityMeta: {
+    color: C.muted,
+    fontSize: 12.5,
+    fontWeight: '500',
+  },
+  unpaidTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 8,
+    backgroundColor: C.amberSoft,
+  },
+  unpaidTagText: {
+    color: C.amber,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  chevron: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#F8FAFC',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chevronOpen: {
+    transform: [{ rotate: '180deg' }],
+  },
+
+  cityActions: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingBottom: 14,
+  },
+  cityPrintBtn: {
+    flex: 1,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: C.primarySoft,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#f1f5f9',
+    gap: 6,
+    paddingHorizontal: 10,
+  },
+  cityPrintText: {
+    color: C.primary,
+    fontSize: 13,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  cityPdfBtn: {
+    height: 38,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 8,
-    paddingVertical: 7,
-    paddingHorizontal: 12,
+    borderColor: C.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
   },
-  cityShareButtonText: {
-    color: '#475569',
-    fontSize: 11.5,
-    fontWeight: '600',
+  cityPdfText: {
+    color: C.muted,
+    fontSize: 13,
+    fontWeight: '700',
   },
-  parcelsListContainer: {
-    backgroundColor: '#f8fafc',
-    paddingHorizontal: 12,
-    paddingBottom: 10,
-  },
-  parcelsListDivider: {
-    height: 1,
-    backgroundColor: '#e2e8f0',
-    marginBottom: 8,
+
+  /* Parcels */
+  parcelList: {
+    borderTopWidth: 1,
+    borderTopColor: C.border,
+    backgroundColor: '#FCFDFE',
+    paddingHorizontal: 14,
   },
   parcelRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#f1f5f9',
-    borderRadius: 10,
-    padding: 8,
-    marginBottom: 6,
+    gap: 12,
+    paddingVertical: 12,
   },
-  parcelIndexBadge: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    backgroundColor: '#e2e8f0',
+  parcelRowBorder: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: C.border,
+  },
+  parcelIndex: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#F1F5F9',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 8,
   },
   parcelIndexText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#475569',
-  },
-  parcelInfo: {
-    flex: 1,
-  },
-  parcelTopLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  parcelTrackingId: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#1d4ed8',
-    fontFamily: 'monospace',
-  },
-  miniPaidBadge: {
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    borderRadius: 4,
-  },
-  miniPaidSuccess: {
-    backgroundColor: '#dcfce7',
-  },
-  miniPaidDanger: {
-    backgroundColor: '#fee2e2',
-  },
-  miniPaidText: {
-    fontSize: 8.5,
+    color: C.muted,
+    fontSize: 11.5,
     fontWeight: '700',
   },
-  miniPaidTextSuccess: {
-    color: '#15803d',
-  },
-  miniPaidTextDanger: {
-    color: '#b91c1c',
-  },
-  parcelRouteText: {
-    marginTop: 2,
-  },
-  parcelSender: {
-    fontSize: 10,
-    color: '#334155',
-    fontWeight: '500',
-  },
-  parcelReceiver: {
-    fontSize: 10,
-    color: '#334155',
-    fontWeight: '500',
-  },
-  parcelDetailsRow: {
+  parcelTop: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginTop: 3,
   },
-  parcelSpecText: {
-    fontSize: 9.5,
-    color: '#64748b',
+  parcelNumber: {
+    color: C.text,
+    fontSize: 13.5,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+    fontVariant: ['tabular-nums'],
+  },
+  paidTag: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 7,
+  },
+  paidTagOk: {
+    backgroundColor: C.greenSoft,
+  },
+  paidTagNo: {
+    backgroundColor: C.amberSoft,
+  },
+  paidTagText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+  },
+  parcelPeople: {
+    color: C.text,
+    fontSize: 12.5,
+    fontWeight: '600',
+    marginTop: 4,
+  },
+  parcelCity: {
+    color: C.muted,
+    fontWeight: '500',
+  },
+  parcelArrow: {
+    color: C.faint,
+  },
+  specRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+    marginTop: 6,
+  },
+  spec: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  specText: {
+    color: C.muted,
+    fontSize: 11.5,
     fontWeight: '600',
   },
   parcelPrintBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: '#eff6ff',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: 6,
-  },
-  emptyState: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 40,
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
+    width: 36,
+    height: 36,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  emptyStateTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#334155',
-    marginTop: 10,
-  },
-  emptyStateSubtitle: {
-    fontSize: 11,
-    color: '#94a3b8',
-    marginTop: 2,
-    textAlign: 'center',
+    borderColor: '#BFDBFE',
+    backgroundColor: C.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
