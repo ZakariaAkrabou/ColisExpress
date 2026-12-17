@@ -10,13 +10,18 @@ import colisRoutes from './routes/colis.route';
 import locationRoutes from './routes/location.route';
 import adminRoutes from './routes/admin.route';
 import backupRoutes from './routes/backup.route';
+import whatsappRoutes from './routes/whatsapp.routes';
 
 
 const createApp = (): Application => {
   const app = express();
 
 
-  app.use(helmet());
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    })
+  );
   app.use(cors({
     origin: '*'
   }));
@@ -39,6 +44,7 @@ const createApp = (): Application => {
   app.use('/api/locations', locationRoutes);
   app.use('/api/admin', adminRoutes);
   app.use('/api/backup', backupRoutes);
+  app.use('/api/whatsapp', whatsappRoutes);
 
 
 
