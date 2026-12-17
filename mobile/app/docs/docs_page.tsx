@@ -32,6 +32,7 @@ import {
   AlertTriangle,
 } from 'lucide-react-native';
 import { Colis } from '../colis/create-colis';
+import { useColis } from '../../hooks/useColis';
 import {
   getColisGroupedByCity,
   CityColisGroup,
@@ -47,16 +48,17 @@ import {
 } from './printService';
 
 export interface DocsPageProps {
-  colisList: Colis[];
   direction?: 'MA_TO_FR' | 'FR_TO_MA';
   onNavigateToColis?: () => void;
 }
 
 export default function DocsPage({
-  colisList,
   direction = 'MA_TO_FR',
   onNavigateToColis,
 }: DocsPageProps) {
+  // Real colis of the selected route, loaded from the backend
+  const { colis: liveColis } = useColis(direction);
+  const colisList = liveColis as unknown as Colis[];
   const [groupMode, setGroupMode] = useState<CityGroupingMode>('origin');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCityFilter, setSelectedCityFilter] = useState<string>('all');

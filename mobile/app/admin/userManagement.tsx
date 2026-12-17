@@ -11,9 +11,7 @@ import {
   Modal,
   RefreshControl,
   Platform,
-  StatusBar,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Users,
   UserPlus,
@@ -194,15 +192,14 @@ export default function UserManagement({ onBack }: UserManagementProps) {
   }, [users]);
 
   return (
-    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
-      <StatusBar barStyle="light-content" />
+    <View style={styles.container}>
 
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
           {onBack && (
             <TouchableOpacity onPress={onBack} style={styles.backButton} activeOpacity={0.8}>
-              <ArrowLeft size={20} color="#FFFFFF" />
+              <ArrowLeft size={20} color="#1D4ED8" />
             </TouchableOpacity>
           )}
           <View style={styles.headerTitleGroup}>
@@ -561,7 +558,7 @@ export default function UserManagement({ onBack }: UserManagementProps) {
           </View>
         </View>
       </Modal>
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -571,17 +568,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFC',
   },
   header: {
-    backgroundColor: '#0F172A',
+    backgroundColor: '#F8FAFC',
     paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 20,
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 10,
-    elevation: 6,
+    paddingTop: 16,
+    paddingBottom: 4,
   },
   headerTop: {
     flexDirection: 'row',
@@ -592,7 +582,9 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
@@ -603,12 +595,11 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 22,
     fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: -0.3,
+    color: '#0F172A',
   },
   headerSubtitle: {
     fontSize: 13,
-    color: '#94A3B8',
+    color: '#64748B',
     marginTop: 2,
     fontWeight: '500',
   },
@@ -618,12 +609,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#2563EB',
     paddingVertical: 12,
-    borderRadius: 14,
-    shadowColor: '#2563EB',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.35,
-    shadowRadius: 6,
-    elevation: 4,
+    borderRadius: 12,
   },
   addUserButtonText: {
     color: '#FFFFFF',

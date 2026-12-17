@@ -33,7 +33,7 @@ export interface HomeScreenProps {
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
-  userName = 'Zakaria',
+  userName = '',
   direction = 'FR_TO_MA',
   onSelectDirection,
   onToggleDirection,
@@ -73,7 +73,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
           {/* Centered Greeting */}
           <View style={styles.greetingContainer}>
-            <Text style={styles.heroGreeting}>Bonjour, {userName}</Text>
+            <Text style={styles.heroGreeting}>{userName ? `Bonjour, ${userName}` : 'Bonjour'}</Text>
             <Text style={styles.heroSubtitle}>
               Sélectionnez le serveur de routage pour vos expéditions
             </Text>

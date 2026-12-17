@@ -1,61 +1,124 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
-  Switch,
   Alert,
   Platform,
-  StatusBar,
   Image,
   Modal,
-  TextInput,
   ActivityIndicator,
-  Share,
 } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
+import * as Linking from 'expo-linking';
+import * as DocumentPicker from 'expo-document-picker';
+import Constants from 'expo-constants';
 import {
-  User,
-  Lock,
-  Key,
-  Eye,
-  EyeOff,
+  Settings as SettingsIcon,
   Shield,
   ChevronRight,
-  ArrowLeftRight,
-  Check,
-  X,
-  RotateCcw,
-  Trash,
-  Download,
   Upload,
-  FileText,
-  FileSpreadsheet,
+  Trash2,
   LogOut,
-  CheckCircle2,
   Mail,
-  Phone,
-  Database,
   RefreshCw,
   Users,
+  Info,
+  FolderOpen,
 } from 'lucide-react-native';
-import Svg, { Path } from 'react-native-svg';
-import { MoroccoFlagBadge, FranceFlagBadge } from '../../components/common/Icons';
-import { Colis } from '../colis/colis_page';
-import { Client } from '../client/clientPage';
-import { INITIAL_COLIS, INITIAL_CLIENTS } from '../../services/mockData';
+import type { Colis } from '../colis/colis_page';
+import type { Client } from '../../types/clients.types';
 import { logout } from '../../features/auth/auth.api';
+import { getCurrentUser, CurrentUser } from '../../features/auth/session';
 import { storage } from '../../services/storage';
-import * as SecureStore from 'expo-secure-store';
 import UserManagement from '../admin/userManagement';
+import {
+  getGoogleAuthUrl,
+  getGoogleDriveStatus,
+  createBackup,
+  getBackupHistory,
+  importBackupFile,
+  resetDatabase,
+  withAccountChooser,
+} from '../../features/admin/backup.api';
+
+/* ------------------------------------------------------------------ */
+/* Theme (same palette as the rest of the app)                         */
+/* ------------------------------------------------------------------ */
+const C = {
+  primary: '#2563EB',
+  primaryDark: '#1D4ED8',
+  primarySoft: '#EFF6FF',
+  primaryBorder: '#BFDBFE',
+  bg: '#F8FAFC',
+  card: '#FFFFFF',
+  border: '#E2E8F0',
+  divider: '#F1F5F9',
+  text: '#0F172A',
+  textMuted: '#64748B',
+  textSoft: '#94A3B8',
+  success: '#16A34A',
+  successSoft: '#F0FDF4',
+  danger: '#DC2626',
+  dangerSoft: '#FEF2F2',
+  dangerBorder: '#FECACA',
+};
+
+/* ------------------------------------------------------------------ */
+/* Helpers                                                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Link the backend redirects to after Google sign-in.
+ * - Running from the dev server (Expo Go): exp://<metro-host>/--/google-auth
+ *   (Expo Go cannot open the custom colisexpress:// scheme)
+ * - Installed build: colisexpress://google-auth
+ */
+const getGoogleReturnUrl = (): string => {
+  const hostUri = Constants.expoConfig?.hostUri;
+  if (__DEV__ && hostUri) {
+    return `exp://${hostUri.replace(/\/$/, '')}/--/google-auth`;
+  }
+  return Linking.createURL('google-auth');
+};
+
+/** Backend sends { message: 'Backup failed', error: '<real reason>' } — show the real reason. */
+const getApiErrorMessage = (error: any, fallback: string): string => {
+  const data = error?.response?.data;
+  if (data?.error && data?.message) return `${data.message} : ${data.error}`;
+  return data?.error || data?.message || error?.message || fallback;
+};
+
+const isGoogleAuthError = (msg: string) =>
+  /invalid_grant|invalid_client|unauthorized_client|invalid_token|invalid credentials|not connected|refresh token|token has been expired|revoked/i.test(
+    msg
+  );
+
+const isZipFile = (name?: string | null, mime?: string | null) =>
+  !!(name && name.toLowerCase().endsWith('.zip')) ||
+  mime === 'application/zip' ||
+  mime === 'application/x-zip-compressed';
+
+const formatDateTime = (date: Date) =>
+  `${date.toLocaleDateString('fr-FR')} à ${String(date.getHours()).padStart(2, '0')}:${String(
+    date.getMinutes()
+  ).padStart(2, '0')}`;
+
+const getInitials = (name?: string) => {
+  if (!name) return '?';
+  const parts = name.trim().split(/\s+/);
+  return ((parts[0]?.[0] || '') + (parts[1]?.[0] || '')).toUpperCase() || '?';
+};
+
+/* ------------------------------------------------------------------ */
+/* Types                                                               */
+/* ------------------------------------------------------------------ */
 export interface UserProfile {
   name: string;
   email: string;
-  phone: string;
   role: string;
-  agency: string;
-  avatarText?: string;
 }
 
 export interface SettingsPageProps {
@@ -79,415 +142,389 @@ export const GoogleDriveIcon = ({ size = 24 }: { size?: number }) => (
   />
 );
 
-const convertColisToCSV = (colis: Colis[]): string => {
-  const headers = [
-    'ID',
-    'Expediteur',
-    'Tel Expediteur',
-    'Destinataire',
-    'Tel Destinataire',
-    'Depart',
-    'Arrivee',
-    'Poids (kg)',
-    'Prix (EUR)',
-    'Statut',
-    'Date',
-    'Description',
-  ];
-  const rows = colis.map((c) => [
-    c.id,
-    `"${(c.senderName || '').replace(/"/g, '""')}"`,
-    `"${c.senderPhone || ''}"`,
-    `"${(c.receiverName || '').replace(/"/g, '""')}"`,
-    `"${c.receiverPhone || ''}"`,
-    `"${c.fromCity || ''}"`,
-    `"${c.toCity || ''}"`,
-    c.weight,
-    c.price,
-    c.status,
-    `"${c.date || ''}"`,
-    `"${(c.description || '').replace(/"/g, '""')}"`,
-  ]);
-  return [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-};
+/* ------------------------------------------------------------------ */
+/* Small UI pieces                                                     */
+/* ------------------------------------------------------------------ */
+const SectionTitle = ({ children }: { children: string }) => (
+  <Text style={styles.sectionTitle}>{children}</Text>
+);
 
-// Sample template for imports
-const SAMPLE_IMPORT_COLIS: Colis[] = [
-  {
-    id: `CX-${Math.floor(1000 + Math.random() * 9000)}`,
-    senderName: 'Karim Tazi',
-    senderPhone: '+212 6 61 22 33 44',
-    receiverName: 'Stéphane Morel',
-    receiverPhone: '+33 6 11 22 33 44',
-    fromCity: 'Casablanca',
-    toCity: 'Paris',
-    weight: 14.5,
-    price: 42,
-    status: 'pending',
-    date: '16/10/2026',
-    description: 'Effets personnels et artisanat marocain',
-  },
-  {
-    id: `CX-${Math.floor(1000 + Math.random() * 9000)}`,
-    senderName: 'Salma El Fassi',
-    senderPhone: '+212 6 70 80 90 10',
-    receiverName: 'Camille Leroy',
-    receiverPhone: '+33 6 99 88 77 66',
-    fromCity: 'Rabat',
-    toCity: 'Lyon',
-    weight: 6.8,
-    price: 22,
-    status: 'in_transit',
-    date: '16/10/2026',
-    description: 'Documents et souvenirs',
-  },
-];
+interface RowProps {
+  icon: React.ReactNode;
+  iconBg: string;
+  title: string;
+  subtitle?: string;
+  onPress?: () => void;
+  loading?: boolean;
+  loadingColor?: string;
+  danger?: boolean;
+  right?: React.ReactNode;
+  last?: boolean;
+}
 
+const Row = ({
+  icon,
+  iconBg,
+  title,
+  subtitle,
+  onPress,
+  loading,
+  loadingColor = C.primary,
+  danger,
+  right,
+  last,
+}: RowProps) => (
+  <TouchableOpacity
+    style={[styles.row, !last && styles.rowDivider]}
+    onPress={onPress}
+    disabled={!onPress || loading}
+    activeOpacity={0.7}
+  >
+    <View style={[styles.rowIcon, { backgroundColor: iconBg }]}>
+      {loading ? <ActivityIndicator size="small" color={loadingColor} /> : icon}
+    </View>
+    <View style={styles.rowText}>
+      <Text style={[styles.rowTitle, danger && { color: C.danger }]}>{title}</Text>
+      {subtitle ? <Text style={styles.rowSubtitle}>{subtitle}</Text> : null}
+    </View>
+    {right !== undefined ? right : onPress ? <ChevronRight size={18} color={danger ? C.danger : C.textSoft} /> : null}
+  </TouchableOpacity>
+);
+
+/* ------------------------------------------------------------------ */
+/* Page                                                                */
+/* ------------------------------------------------------------------ */
 export default function SettingsPage({
-  direction = 'MA_TO_FR',
-  onChangeDirection,
-  onResetDirection,
-  colisList,
-  clientsList,
-  onUpdateColisList,
   onClearAllData,
-  onRestoreDefaultData,
+  onUpdateColisList,
   onLogout,
-  user: initialUser,
 }: SettingsPageProps) {
+  const isMounted = useRef(true);
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
 
-  const [localColis, setLocalColis] = useState<Colis[]>(colisList || INITIAL_COLIS);
-  const [localClients, setLocalClients] = useState<Client[]>(clientsList || INITIAL_CLIENTS);
+  // Logged-in user (GET /auth/me). Shown read-only: nobody edits their info here.
+  const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
+  const [isLoadingUser, setIsLoadingUser] = useState(true);
+  const isAdmin = currentUser?.role === 'admin';
 
-  
-  const activeColisList = colisList !== undefined ? colisList : localColis;
-  const activeClientsList = clientsList !== undefined ? clientsList : localClients;
+  // Google Drive
+  const [driveAction, setDriveAction] = useState<'connecting' | 'backing_up' | null>(null);
+  const isDriveBusy = driveAction !== null;
+  const [isDriveConnected, setIsDriveConnected] = useState<boolean | null>(null);
+  const [isLoadingDriveStatus, setIsLoadingDriveStatus] = useState(false);
+  const [lastDriveBackup, setLastDriveBackup] = useState<string | null>(null);
 
-
-  const [userProfile, setUserProfile] = useState<UserProfile>(
-    initialUser || {
-      name: 'Zakaria Akrabou',
-      email: 'zakaria.akrabou@colisexpress.ma',
-      phone: '+212 6 12 34 56 78',
-      role: 'Administrateur Principal',
-      agency: 'Casablanca • Agence Centrale',
-      avatarText: 'ZA',
-    }
-  );
-
-  // Google Drive State
-  const [isBackingUpDrive, setIsBackingUpDrive] = useState(false);
-  const [lastDriveBackup, setLastDriveBackup] = useState('Aujourd’hui à 14:15');
-  const [autoDriveSync, setAutoDriveSync] = useState(true);
-  const driveAccountEmail = 'zakaria.akrabou@gmail.com';
-
-  // Password Modification Modal States
-  const [showPasswordModal, setShowPasswordModal] = useState(false);
-  const [oldPassword, setOldPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showOldPass, setShowOldPass] = useState(false);
-  const [showNewPass, setShowNewPass] = useState(false);
-  const [showConfirmPass, setShowConfirmPass] = useState(false);
-  const [isChangingPassword, setIsChangingPassword] = useState(false);
+  // Import / Reset / Logout
+  const [isImporting, setIsImporting] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
+  const [showImportPermission, setShowImportPermission] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [showUserManagement, setShowUserManagement] = useState(false);
 
-  const isAdmin =
-    (userProfile.role || '').toLowerCase().includes('admin') ||
-    userProfile.role === 'Administrateur Principal';
+  useEffect(() => {
+    (async () => {
+      const user = await getCurrentUser();
+      if (!isMounted.current) return;
+      setCurrentUser(user);
+      setIsLoadingUser(false);
+      if (user?.role === 'admin') checkDriveStatus();
+    })();
+  }, []);
 
-  // Export Modal States
-  const [showExportModal, setShowExportModal] = useState(false);
-  const [exportFormat, setExportFormat] = useState<'json' | 'csv'>('json');
+  const checkDriveStatus = async () => {
+    try {
+      setIsLoadingDriveStatus(true);
+      const statusRes = await getGoogleDriveStatus();
+      if (!isMounted.current) return;
+      setIsDriveConnected(statusRes.connected);
 
-  // Import Modal States
-  const [showImportModal, setShowImportModal] = useState(false);
-  const [importText, setImportText] = useState('');
-  const [parsedColisCount, setParsedColisCount] = useState<number | null>(null);
-  const [importError, setImportError] = useState<string | null>(null);
-
-  // Transit Direction Toggle
-  const handleToggleDirection = () => {
-    const nextDirection = direction === 'FR_TO_MA' ? 'MA_TO_FR' : 'FR_TO_MA';
-    onChangeDirection?.(nextDirection);
-    Alert.alert(
-      'Ligne modifiée',
-      `Le trajet actif a été basculé vers : ${
-        nextDirection === 'MA_TO_FR' ? 'Maroc ➔ France' : 'France ➔ Maroc'
-      }`
-    );
+      try {
+        const historyRes = await getBackupHistory();
+        const latest = historyRes.data?.find((b) => b.status === 'success');
+        if (latest && isMounted.current) setLastDriveBackup(formatDateTime(new Date(latest.createdAt)));
+      } catch (histErr) {
+        console.warn('Erreur historique backup:', histErr);
+      }
+    } catch (err) {
+      console.warn('Erreur vérification statut Google Drive:', err);
+      if (isMounted.current) setIsDriveConnected(false);
+    } finally {
+      if (isMounted.current) setIsLoadingDriveStatus(false);
+    }
   };
 
-  // --- GOOGLE DRIVE BACKUP ---
-  const handleGoogleDriveBackup = async () => {
-    setIsBackingUpDrive(true);
+  /* --------------------------- Google Drive --------------------------- */
+  /**
+   * Native: opens Google's account chooser in an auth session. After sign-in the
+   * backend callback redirects to the app link (?status=connected), which closes
+   * the browser and brings the user back here.
+   * Web: opens a popup and polls /backup/google/status until connected.
+   */
+  const connectGoogleDrive = async (isReconnect = false): Promise<boolean> => {
+    setDriveAction('connecting');
+    try {
+      let connected = false;
 
-    const backupPayload = {
-      application: 'ColisExpress',
-      version: '2.0.0',
-      timestamp: new Date().toISOString(),
-      account: driveAccountEmail,
-      operator: userProfile.name,
-      stats: {
-        totalColis: activeColisList.length,
-        totalClients: activeClientsList.length,
-        totalWeightKg: activeColisList.reduce((acc, c) => acc + (c.weight || 0), 0),
-        totalRevenueEur: activeColisList.reduce((acc, c) => acc + (c.price || 0), 0),
-      },
-      colis: activeColisList,
-      clients: activeClientsList,
-    };
+      if (Platform.OS !== 'web') {
+        const returnUrl = getGoogleReturnUrl();
+        const res = await getGoogleAuthUrl(returnUrl);
+        if (!res.authUrl) throw new Error('URL de connexion non disponible.');
 
-    // Simulate Cloud Drive Network Request
-    setTimeout(() => {
-      setIsBackingUpDrive(false);
-      const now = new Date();
-      const timeStr = `Aujourd’hui à ${String(now.getHours()).padStart(2, '0')}:${String(
-        now.getMinutes()
-      ).padStart(2, '0')}`;
-      setLastDriveBackup(timeStr);
+        const result = await WebBrowser.openAuthSessionAsync(res.authUrl, returnUrl, {
+          showTitle: true,
+          toolbarColor: C.primaryDark,
+          secondaryToolbarColor: C.primarySoft,
+          enableDefaultShareMenuItem: false,
+        });
 
+        if (result.type === 'success') {
+          const { queryParams } = Linking.parse(result.url);
+          if (queryParams?.status === 'error') {
+            throw new Error(String(queryParams.message || 'La connexion Google a échoué.'));
+          }
+          connected = queryParams?.status === 'connected';
+        }
+
+        // Confirm with the backend (also covers a browser closed by hand)
+        if (!connected && !isReconnect) {
+          try {
+            connected = (await getGoogleDriveStatus()).connected;
+          } catch {
+            connected = false;
+          }
+        }
+        if (result.type !== 'success' && !connected) {
+          return false; // user closed Google without choosing an account
+        }
+      } else {
+        const res = await getGoogleAuthUrl();
+        if (!res.authUrl) throw new Error('URL de connexion non disponible.');
+        const popup = window.open(withAccountChooser(res.authUrl), 'google_auth', 'width=500,height=650');
+        if (!popup) {
+          throw new Error('La fenêtre Google a été bloquée. Autorisez les popups pour ce site.');
+        }
+
+        const startedAt = Date.now();
+        while (Date.now() - startedAt < 3 * 60 * 1000 && isMounted.current) {
+          await new Promise((r) => setTimeout(r, 2500));
+          const closed = popup.closed;
+          if (!isReconnect || closed) {
+            try {
+              connected = (await getGoogleDriveStatus()).connected;
+            } catch {
+              connected = false;
+            }
+          }
+          if ((connected && !isReconnect) || closed) break;
+        }
+        if (connected && !popup.closed) popup.close();
+      }
+
+      if (isMounted.current) setIsDriveConnected(connected);
+      if (!connected) {
+        Alert.alert(
+          'Google Drive non connecté',
+          "La connexion à Google n'a pas été confirmée. Réessayez et choisissez votre compte Google."
+        );
+      }
+      return connected;
+    } catch (error: any) {
+      Alert.alert('Erreur de connexion', getApiErrorMessage(error, 'Impossible de se connecter à Google.'));
+      return false;
+    } finally {
+      if (isMounted.current) setDriveAction(null);
+    }
+  };
+
+  const runDriveBackup = async (): Promise<void> => {
+    setDriveAction('backing_up');
+    try {
+      const res = await createBackup();
+      if (isMounted.current) setLastDriveBackup(formatDateTime(new Date()));
       Alert.alert(
-        'Sauvegarde Google Drive réussie',
-        `Vos données ont été synchronisées sur Google Drive avec succès !\n\n• Compte : ${driveAccountEmail}\n• Fichier : colisexpress_backup_${now.toISOString().slice(0, 10)}.json\n• Colis sauvegardés : ${activeColisList.length}\n• Clients sauvegardés : ${activeClientsList.length}`,
+        'Sauvegarde réussie',
+        res.message || 'Vos données ont été sauvegardées sur Google Drive avec succès.'
+      );
+    } catch (error: any) {
+      const msg = getApiErrorMessage(error, 'Échec de la sauvegarde sur Google Drive.');
+      if (isGoogleAuthError(msg)) {
+        // Stored Google token is no longer valid: ask the user to pick an account again
+        Alert.alert(
+          'Reconnexion Google requise',
+          `L'accès à Google Drive a expiré ou a été révoqué.\n\n${msg}`,
+          [
+            { text: 'Annuler', style: 'cancel' },
+            {
+              text: 'Choisir un compte',
+              onPress: async () => {
+                const ok = await connectGoogleDrive(true);
+                if (ok) runDriveBackup();
+              },
+            },
+          ]
+        );
+      } else {
+        Alert.alert('Erreur de sauvegarde', msg);
+      }
+    } finally {
+      if (isMounted.current) setDriveAction(null);
+    }
+  };
+
+  const handleGoogleDriveBackup = async () => {
+    if (driveAction) return;
+    if (!isDriveConnected) {
+      const ok = await connectGoogleDrive(false);
+      if (ok) await runDriveBackup();
+      return;
+    }
+    await runDriveBackup();
+  };
+
+  const handleChangeGoogleAccount = async () => {
+    if (driveAction) return;
+    const ok = await connectGoogleDrive(true);
+    if (ok) Alert.alert('Google Drive connecté', 'Votre compte Google Drive est connecté.');
+  };
+
+  /* ------------------------------ Import ------------------------------ */
+  // Step 1: popup asking the user to allow access to their files
+  const handleImportZip = () => {
+    if (isImporting) return;
+    setShowImportPermission(true);
+  };
+
+  const uploadZip = async (formData: FormData) => {
+    setIsImporting(true);
+    try {
+      const res = await importBackupFile(formData);
+      Alert.alert('Importation réussie', res.message || 'La sauvegarde a été importée avec succès.');
+    } catch (error: any) {
+      Alert.alert("Erreur d'importation", getApiErrorMessage(error, "Échec de l'importation du fichier ZIP."));
+    } finally {
+      if (isMounted.current) setIsImporting(false);
+    }
+  };
+
+  // Step 2: user accepted -> open the system file picker and upload
+  const pickAndImportZip = async () => {
+    setShowImportPermission(false);
+    if (isImporting) return;
+
+    if (Platform.OS === 'web') {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.zip,application/zip,application/x-zip-compressed';
+      input.onchange = async (e: any) => {
+        const file = e.target?.files?.[0];
+        if (!file) return;
+        if (!isZipFile(file.name, file.type)) {
+          Alert.alert('Fichier invalide', 'Veuillez choisir une archive .zip de sauvegarde des colis.');
+          return;
+        }
+        const formData = new FormData();
+        formData.append('file', file);
+        await uploadZip(formData);
+      };
+      input.click();
+      return;
+    }
+
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/zip', 'application/x-zip-compressed', '*/*'],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (result.canceled || !result.assets?.length) return;
+
+      const asset = result.assets[0];
+      if (!isZipFile(asset.name, asset.mimeType)) {
+        Alert.alert('Fichier invalide', 'Veuillez choisir une archive .zip de sauvegarde des colis.');
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append('file', {
+        uri: asset.uri,
+        name: asset.name || 'backup.zip',
+        type: asset.mimeType || 'application/zip',
+      } as any);
+      await uploadZip(formData);
+    } catch (error: any) {
+      Alert.alert("Erreur d'importation", getApiErrorMessage(error, "Impossible d'ouvrir le fichier."));
+    }
+  };
+
+  /* ------------------------------ Reset ------------------------------- */
+  const handleResetDatabase = async () => {
+    if (isResetting) return;
+
+    // The backend backs up to Google Drive before deleting: Drive must be connected
+    if (!isDriveConnected) {
+      Alert.alert(
+        'Google Drive requis',
+        "Une sauvegarde sur Google Drive est créée avant la réinitialisation. Connectez d'abord votre compte Google.",
         [
-          { text: 'OK', style: 'default' },
+          { text: 'Annuler', style: 'cancel' },
           {
-            text: 'Partager / Enregistrer dans Drive',
+            text: 'Connecter Google',
             onPress: async () => {
-              try {
-                await Share.share({
-                  title: `ColisExpress_Drive_Backup_${now.toISOString().slice(0, 10)}.json`,
-                  message: JSON.stringify(backupPayload, null, 2),
-                });
-              } catch (err) {
-                // Ignore cancel
-              }
+              const ok = await connectGoogleDrive(false);
+              if (ok) handleResetDatabase();
             },
           },
         ]
       );
-    }, 1100);
-  };
-
-  // --- PASSWORD UPDATE HANDLER ---
-  const handleSavePassword = () => {
-    if (!oldPassword.trim()) {
-      Alert.alert('Erreur', 'Veuillez saisir votre mot de passe actuel.');
-      return;
-    }
-    if (newPassword.length < 6) {
-      Alert.alert('Erreur', 'Le nouveau mot de passe doit comporter au moins 6 caractères.');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      Alert.alert('Erreur', 'Les deux nouveaux mots de passe ne correspondent pas.');
       return;
     }
 
-    setIsChangingPassword(true);
-    setTimeout(() => {
-      setIsChangingPassword(false);
-      setShowPasswordModal(false);
-      setOldPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-      Alert.alert(
-        'Mot de passe mis à jour',
-        'Votre mot de passe a été modifié avec succès. Veuillez l’utiliser lors de votre prochaine connexion.'
-      );
-    }, 800);
-  };
+    const confirmTitle = 'Réinitialiser la base de données';
+    const confirmMsg =
+      'Une sauvegarde complète sera envoyée sur Google Drive, puis tous les colis seront supprimés.\n\nCette opération est irréversible.';
 
-  // --- EXPORT COLIS HANDLER ---
-  const handleTriggerExport = async () => {
-    const fileName = `colisexpress_colis_${new Date().toISOString().slice(0, 10)}.${
-      exportFormat === 'csv' ? 'csv' : 'json'
-    }`;
-    const content =
-      exportFormat === 'csv'
-        ? convertColisToCSV(activeColisList)
-        : JSON.stringify(activeColisList, null, 2);
-
-    try {
-      await Share.share({
-        title: fileName,
-        message: content,
-      });
-      setShowExportModal(false);
-    } catch (error) {
-      Alert.alert('Erreur', 'Impossible de partager les données.');
-    }
-  };
-
-  // --- IMPORT COLIS TEXT PARSER ---
-  const handleImportTextChange = (text: string) => {
-    setImportText(text);
-    setImportError(null);
-
-    if (!text.trim()) {
-      setParsedColisCount(null);
-      return;
-    }
-
-    try {
-      const parsed = JSON.parse(text);
-      if (Array.isArray(parsed)) {
-        setParsedColisCount(parsed.length);
-      } else if (typeof parsed === 'object' && parsed !== null) {
-        setParsedColisCount(1);
-      } else {
-        setParsedColisCount(null);
-        setImportError('Le contenu doit être un tableau JSON valide de colis.');
+    const executeReset = async () => {
+      setIsResetting(true);
+      try {
+        const res = await resetDatabase();
+        Alert.alert(
+          'Réinitialisation réussie',
+          res.message || 'Toutes les données ont été sauvegardées et réinitialisées avec succès.'
+        );
+        onClearAllData?.();
+        onUpdateColisList?.([]);
+        checkDriveStatus();
+      } catch (error: any) {
+        Alert.alert('Erreur', getApiErrorMessage(error, 'Erreur lors de la réinitialisation de la base de données.'));
+      } finally {
+        if (isMounted.current) setIsResetting(false);
       }
-    } catch (e) {
-      setParsedColisCount(null);
-      setImportError('Syntaxe JSON invalide. Vérifiez le format.');
-    }
-  };
+    };
 
-  // --- EXECUTE IMPORT ---
-  const handleExecuteImport = (mode: 'merge' | 'replace') => {
-    if (!importText.trim()) {
-      Alert.alert('Erreur', 'Veuillez saisir ou coller des données JSON à importer.');
-      return;
-    }
-
-    try {
-      const parsed = JSON.parse(importText);
-      const items: any[] = Array.isArray(parsed) ? parsed : [parsed];
-
-      const validated: Colis[] = items.map((item, index) => ({
-        id: item.id || `CX-${Math.floor(1000 + Math.random() * 9000)}`,
-        senderName: item.senderName || 'Expéditeur inconnu',
-        senderPhone: item.senderPhone || '',
-        receiverName: item.receiverName || 'Destinataire inconnu',
-        receiverPhone: item.receiverPhone || '',
-        fromCity: item.fromCity || (direction === 'MA_TO_FR' ? 'Casablanca' : 'Paris'),
-        toCity: item.toCity || (direction === 'MA_TO_FR' ? 'Paris' : 'Casablanca'),
-        weight: Number(item.weight) || 1.0,
-        price: Number(item.price) || 20,
-        status: ['pending', 'in_transit', 'delivered'].includes(item.status)
-          ? item.status
-          : 'pending',
-        date: item.date || '16/10/2026',
-        description: item.description || 'Colis importé',
-        isPaid: item.isPaid,
-        isADomicile: item.isADomicile,
-      }));
-
-      let updatedList: Colis[] = [];
-      if (mode === 'replace') {
-        updatedList = validated;
-      } else {
-        // Merge without duplicating ID
-        const existingIds = new Set(activeColisList.map((c) => c.id));
-        const nonDuplicates = validated.filter((c) => !existingIds.has(c.id));
-        updatedList = [...nonDuplicates, ...activeColisList];
-      }
-
-      if (onUpdateColisList) {
-        onUpdateColisList(updatedList);
-      } else {
-        setLocalColis(updatedList);
-      }
-
-      setShowImportModal(false);
-      setImportText('');
-      setParsedColisCount(null);
-
-      Alert.alert(
-        'Importation réussie',
-        `${validated.length} colis ont été importés avec succès (${
-          mode === 'replace' ? 'Liste remplacée' : 'Fusionné avec les colis existants'
-        }). Total : ${updatedList.length} colis.`
-      );
-    } catch (e) {
-      Alert.alert('Erreur d’importation', 'Impossible de parser le JSON des colis.');
-    }
-  };
-
-  // --- RESTORE / EMPTY ALL DATA ---
-  const handleEmptyAllData = () => {
-    Alert.alert(
-      'Vider toutes les données',
-      'Êtes-vous absolument sûr de vouloir supprimer TOUTES les données ?\n\nCette action supprimera définitivement l’intégralité des colis (' +
-        activeColisList.length +
-        ') et des clients (' +
-        activeClientsList.length +
-        ') de la base de données locale. Cette action est irréversible.',
-      [
+    if (Platform.OS === 'web') {
+      if (window.confirm(`${confirmTitle}\n\n${confirmMsg}`)) await executeReset();
+    } else {
+      Alert.alert(confirmTitle, confirmMsg, [
         { text: 'Annuler', style: 'cancel' },
-        {
-          text: 'Vider toutes les données',
-          style: 'destructive',
-          onPress: () => {
-            if (onClearAllData) {
-              onClearAllData();
-            }
-            if (onUpdateColisList) {
-              onUpdateColisList([]);
-            }
-            setLocalColis([]);
-            setLocalClients([]);
-            Alert.alert(
-              'Données vidées',
-              'Toutes les données ont été effacées. L’application est désormais vierge.'
-            );
-          },
-        },
-      ]
-    );
+        { text: 'Réinitialiser', style: 'destructive', onPress: executeReset },
+      ]);
+    }
   };
 
-  // --- RESTORE DEFAULT DEMO DATA ---
-  const handleRestoreDefaultData = () => {
-    Alert.alert(
-      'Restaurer les données de test',
-      'Souhaitez-vous recharger la liste standard des colis et clients de démonstration ?',
-      [
-        { text: 'Annuler', style: 'cancel' },
-        {
-          text: 'Restaurer les données démo',
-          onPress: () => {
-            if (onRestoreDefaultData) {
-              onRestoreDefaultData();
-            }
-            if (onUpdateColisList) {
-              onUpdateColisList(INITIAL_COLIS);
-            }
-            setLocalColis(INITIAL_COLIS);
-            setLocalClients(INITIAL_CLIENTS);
-            Alert.alert(
-              'Données restaurées',
-              'Les données de démonstration ont été restaurées avec succès.'
-            );
-          },
-        },
-      ]
-    );
-  };
-
-
+  /* ------------------------------ Logout ------------------------------ */
   const executeLogout = async () => {
     if (isLoggingOut) return;
-
     setIsLoggingOut(true);
     try {
-      console.log('[SettingsPage] Début de la déconnexion...');
       const token = await storage.getToken();
-      console.log('[SettingsPage] Token récupéré pour déconnexion:', token ? `${token.substring(0, 15)}...` : 'aucun');
-
       await logout(token || undefined);
-      console.log('[SettingsPage] Déconnexion API réussie');
     } catch (error: any) {
-      const message =
-        error?.response?.data?.message ||
-        (error instanceof Error
-          ? error.message
-          : 'Une erreur est survenue lors de la déconnexion.');
-      console.warn('[SettingsPage] Erreur API logout:', message);
+      console.warn('[SettingsPage] Erreur API logout:', error?.response?.data?.message || error?.message);
     } finally {
       try {
         await storage.removeToken();
@@ -500,747 +537,277 @@ export default function SettingsPage({
   };
 
   const handleLogout = () => {
+    const message = 'Voulez-vous vraiment vous déconnecter ?';
     if (Platform.OS === 'web') {
       const confirmed =
-        typeof window !== 'undefined' && typeof window.confirm === 'function'
-          ? window.confirm('Êtes-vous sûr de vouloir vous déconnecter de votre session opérateur ?')
-          : true;
-      if (confirmed) {
-        executeLogout();
-      }
+        typeof window !== 'undefined' && typeof window.confirm === 'function' ? window.confirm(message) : true;
+      if (confirmed) executeLogout();
     } else {
-      Alert.alert(
-        'Déconnexion',
-        'Êtes-vous sûr de vouloir vous déconnecter de votre session opérateur ?',
-        [
-          { text: 'Annuler', style: 'cancel' },
-          {
-            text: 'Se déconnecter',
-            style: 'destructive',
-            onPress: executeLogout,
-          },
-        ]
-      );
+      Alert.alert('Déconnexion', message, [
+        { text: 'Annuler', style: 'cancel' },
+        { text: 'Se déconnecter', style: 'destructive', onPress: executeLogout },
+      ]);
     }
   };
-
-  // Password strength helper
-  const getPasswordStrength = (pwd: string) => {
-    if (!pwd) return { label: '', color: '#cbd5e1', width: '0%' };
-    if (pwd.length < 6) return { label: 'Trop court', color: '#ef4444', width: '30%' };
-    if (pwd.length < 9) return { label: 'Moyen', color: '#f59e0b', width: '65%' };
-    return { label: 'Fort & Sécurisé', color: '#10b981', width: '100%' };
-  };
-
-  const passStrength = getPasswordStrength(newPassword);
 
   if (showUserManagement) {
     return <UserManagement onBack={() => setShowUserManagement(false)} />;
   }
 
+  const roleLabel = currentUser
+    ? currentUser.role === 'admin'
+      ? 'Administrateur'
+      : 'Ramasseur'
+    : '';
+
+  const driveStatusLabel =
+    isDriveConnected === null ? 'Vérification...' : isDriveConnected ? 'Connecté' : 'Non connecté';
+
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" />
-
-      {/* --- Top Header (Home Theme Style) --- */}
-      <View style={styles.headerWrapper}>
-        <View style={styles.headerTop}>
-          <View style={styles.brandContainer}>
-            <View style={styles.logoBadge}>
-              <Image
-                source={require('../../assets/logo.png')}
-                style={styles.logoImage}
-                resizeMode="contain"
-              />
-            </View>
-            <View style={styles.titleContainer}>
-              <Text style={styles.headerTitle}>Paramètres</Text>
-              <Text style={styles.headerSubtitle}>
-                Profil • Google Drive • Données & Restauration
-              </Text>
-            </View>
-          </View>
-        </View>
-      </View>
-
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
       >
-        {/* ============================================================== */}
-        {/* 1. LOGGED USER PROFILE CARD                                    */}
-        {/* ============================================================== */}
-        <View style={styles.profileCard}>
-          <View style={styles.profileHeader}>
-            <View style={styles.avatarWrapper}>
-              <View style={styles.avatarCircle}>
-                <Text style={styles.avatarText}>{userProfile.avatarText || 'ZA'}</Text>
-              </View>
-              <View style={styles.onlineBadge} />
-            </View>
-
-            <View style={styles.profileInfo}>
-              <View style={styles.nameRow}>
-                <Text style={styles.profileName}>{userProfile.name}</Text>
-                <View style={styles.statusPill}>
-                  <Text style={styles.statusPillText}>Actif</Text>
-                </View>
-              </View>
-              <Text style={styles.profileRole}>{userProfile.role}</Text>
-              <Text style={styles.profileAgency}>{userProfile.agency}</Text>
-            </View>
+        {/* ---------- Page title (inside the page, no second header) ---------- */}
+        <View style={styles.pageTitleRow}>
+          <View style={styles.pageTitleIcon}>
+            <SettingsIcon size={20} color={C.primaryDark} strokeWidth={2.4} />
           </View>
-
-          {/* User Contact & Security Info */}
-          <View style={styles.profileDetails}>
-            <View style={styles.profileDetailRow}>
-              <Mail size={15} color="#64748b" style={{ marginRight: 8 }} />
-              <Text style={styles.profileDetailText}>{userProfile.email}</Text>
-            </View>
-            <View style={[styles.profileDetailRow, { marginTop: 6 }]}>
-              <Phone size={15} color="#64748b" style={{ marginRight: 8 }} />
-              <Text style={styles.profileDetailText}>{userProfile.phone}</Text>
-            </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.pageTitle}>Paramètres</Text>
+            <Text style={styles.pageSubtitle}>Compte, sauvegarde et données</Text>
           </View>
-
-          {/* Action: Modify Password */}
-          <TouchableOpacity
-            style={styles.modifyPasswordBtn}
-            onPress={() => setShowPasswordModal(true)}
-            activeOpacity={0.8}
-          >
-            <View style={styles.modifyPasswordLeft}>
-              <View style={styles.keyIconCircle}>
-                <Key size={16} color="#2563eb" strokeWidth={2.4} />
-              </View>
-              <View>
-                <Text style={styles.modifyPasswordText}>Modifier mon mot de passe</Text>
-                <Text style={styles.modifyPasswordSubtext}>Sécuriser l'accès à ce compte</Text>
-              </View>
-            </View>
-            <ChevronRight size={18} color="#2563eb" />
-          </TouchableOpacity>
         </View>
 
-        {/* ============================================================== */}
-        {/* 2. USER MANAGEMENT SECTION (ADMIN ONLY)                       */}
-        {/* ============================================================== */}
-        {isAdmin && (
-          <View style={styles.sectionCard}>
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>Administration</Text>
-              <View style={styles.adminSectionBadge}>
-                <Shield size={12} color="#4F46E5" style={{ marginRight: 4 }} />
-                <Text style={styles.adminSectionBadgeText}>Accès Admin</Text>
-              </View>
+        {/* ---------- Profile ---------- */}
+        <View style={styles.card}>
+          {isLoadingUser ? (
+            <View style={styles.profileLoading}>
+              <ActivityIndicator color={C.primary} />
             </View>
-
-            <TouchableOpacity
-              style={styles.adminNavBtn}
-              onPress={() => setShowUserManagement(true)}
-              activeOpacity={0.8}
-            >
-              <View style={styles.adminNavLeft}>
-                <View style={styles.adminNavIconWrapper}>
-                  <Users size={22} color="#2563EB" strokeWidth={2.2} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.adminNavTitle}>Gestion des utilisateurs</Text>
-                  <Text style={styles.adminNavSub}>
-                    Gérer les comptes opérateurs et ramasseurs
-                  </Text>
-                </View>
-              </View>
-              <ChevronRight size={20} color="#2563EB" />
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* ============================================================== */}
-        {/* 3. GOOGLE DRIVE CLOUD BACKUP                                   */}
-        {/* ============================================================== */}
-        <View style={styles.sectionCard}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Sauvegarde Google Drive</Text>
-            <View style={styles.cloudStatusBadge}>
-              <View style={styles.cloudStatusDot} />
-              <Text style={styles.cloudStatusText}>Drive Connecté</Text>
-            </View>
-          </View>
-
-          {/* Drive Account Card */}
-          <View style={styles.driveAccountBox}>
-            <View style={styles.driveAccountLeft}>
-              <View style={styles.driveIconBox}>
-                <GoogleDriveIcon size={26} />
+          ) : (
+            <View style={styles.profileRow}>
+              <View style={styles.avatar}>
+                <Text style={styles.avatarText}>{getInitials(currentUser?.name)}</Text>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.driveAccountTitle}>Google Drive Cloud</Text>
-                <Text style={styles.driveAccountEmail}>{driveAccountEmail}</Text>
-                <Text style={styles.driveLastSync}>Dernière synchro : {lastDriveBackup}</Text>
+                <Text style={styles.profileName} numberOfLines={1}>
+                  {currentUser?.name || roleLabel || 'Utilisateur'}
+                </Text>
+                {currentUser?.email ? (
+                  <View style={styles.profileEmailRow}>
+                    <Mail size={13} color={C.textMuted} style={{ marginRight: 5 }} />
+                    <Text style={styles.profileEmail} numberOfLines={1}>
+                      {currentUser.email}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
+              {roleLabel ? (
+                <View style={styles.roleBadge}>
+                  <Shield size={11} color={C.primaryDark} style={{ marginRight: 4 }} />
+                  <Text style={styles.roleBadgeText}>{roleLabel}</Text>
+                </View>
+              ) : null}
             </View>
-          </View>
-
-          {/* Auto Sync to Drive Toggle */}
-          <View style={styles.driveToggleRow}>
-            <View style={{ flex: 1, marginRight: 10 }}>
-              <Text style={styles.driveToggleTitle}>Sauvegarde auto vers Google Drive</Text>
-              <Text style={styles.driveToggleSub}>
-                Envoi automatique quotidien des colis & clients
-              </Text>
-            </View>
-            <Switch
-              value={autoDriveSync}
-              onValueChange={setAutoDriveSync}
-              trackColor={{ false: '#cbd5e1', true: '#93c5fd' }}
-              thumbColor={autoDriveSync ? '#2563eb' : '#f8fafc'}
-            />
-          </View>
-
-          {/* Primary Action Button: Save Now to Google Drive */}
-          <TouchableOpacity
-            style={styles.backupDriveBtn}
-            onPress={handleGoogleDriveBackup}
-            disabled={isBackingUpDrive}
-            activeOpacity={0.85}
-          >
-            {isBackingUpDrive ? (
-              <ActivityIndicator color="#FFFFFF" size="small" style={{ marginRight: 8 }} />
-            ) : (
-              <View style={{ marginRight: 8 }}>
-                <GoogleDriveIcon size={18} />
-              </View>
-            )}
-            <Text style={styles.backupDriveBtnText}>
-              {isBackingUpDrive
-                ? 'Sauvegarde sur Google Drive en cours...'
-                : 'Sauvegarder sur Google Drive'}
-            </Text>
-          </TouchableOpacity>
+          )}
         </View>
 
-        {/* ============================================================== */}
-        {/* 4. IMPORT & EXPORT COLIS DATA                                  */}
-        {/* ============================================================== */}
-        <View style={styles.sectionCard}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Gestion des Données Colis</Text>
-            <View style={styles.countBadge}>
-              <Text style={styles.countBadgeText}>{activeColisList.length} Colis</Text>
+        {isAdmin && (
+          <>
+            {/* ---------- Administration ---------- */}
+            <SectionTitle>Administration</SectionTitle>
+            <View style={styles.card}>
+              <Row
+                icon={<Users size={18} color={C.primary} strokeWidth={2.2} />}
+                iconBg={C.primarySoft}
+                title="Gestion des utilisateurs"
+                subtitle="Comptes administrateurs et ramasseurs"
+                onPress={() => setShowUserManagement(true)}
+                last
+              />
             </View>
-          </View>
 
-          {/* Export Colis Button */}
-          <TouchableOpacity
-            style={styles.clickableRow}
-            onPress={() => setShowExportModal(true)}
-            activeOpacity={0.7}
-          >
-            <View style={styles.settingLeft}>
-              <View style={[styles.iconCircle, { backgroundColor: '#eff6ff' }]}>
-                <Download size={18} color="#2563eb" strokeWidth={2.2} />
+            {/* ---------- Google Drive ---------- */}
+            <SectionTitle>Sauvegarde Google Drive</SectionTitle>
+            <View style={styles.card}>
+              <View style={styles.driveHeader}>
+                <View style={styles.driveIconBox}>
+                  <GoogleDriveIcon size={24} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <View style={styles.driveTitleRow}>
+                    <Text style={styles.rowTitle}>Google Drive</Text>
+                    <View
+                      style={[
+                        styles.statusPill,
+                        isDriveConnected ? styles.statusPillOn : styles.statusPillOff,
+                      ]}
+                    >
+                      {isLoadingDriveStatus ? (
+                        <ActivityIndicator size={10} color={C.textMuted} style={{ marginRight: 4 }} />
+                      ) : (
+                        <View
+                          style={[
+                            styles.statusDot,
+                            { backgroundColor: isDriveConnected ? C.success : C.textSoft },
+                          ]}
+                        />
+                      )}
+                      <Text
+                        style={[
+                          styles.statusPillText,
+                          { color: isDriveConnected ? C.success : C.textMuted },
+                        ]}
+                      >
+                        {driveStatusLabel}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={styles.rowSubtitle}>
+                    Dernière sauvegarde : {lastDriveBackup || 'aucune'}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={checkDriveStatus}
+                  style={styles.iconButton}
+                  disabled={isLoadingDriveStatus}
+                  accessibilityLabel="Actualiser le statut Google Drive"
+                >
+                  <RefreshCw size={16} color={C.textMuted} />
+                </TouchableOpacity>
               </View>
-              <View style={styles.settingTextGroup}>
-                <Text style={styles.settingLabel}>Exporter les données des colis</Text>
-                <Text style={styles.settingDescription}>
-                  Format JSON technique ou fichier CSV (Excel)
+
+              <TouchableOpacity
+                style={[styles.primaryButton, isDriveBusy && { opacity: 0.85 }]}
+                onPress={handleGoogleDriveBackup}
+                disabled={isDriveBusy}
+                activeOpacity={0.85}
+              >
+                {isDriveBusy ? (
+                  <ActivityIndicator color="#FFFFFF" size="small" style={{ marginRight: 8 }} />
+                ) : (
+                  <View style={styles.primaryButtonIcon}>
+                    <GoogleDriveIcon size={16} />
+                  </View>
+                )}
+                <Text style={styles.primaryButtonText}>
+                  {driveAction === 'connecting'
+                    ? 'En attente de Google...'
+                    : driveAction === 'backing_up'
+                    ? 'Sauvegarde en cours...'
+                    : 'Sauvegarder sur Google Drive'}
                 </Text>
-              </View>
-            </View>
-            <ChevronRight size={18} color="#94a3b8" />
-          </TouchableOpacity>
+              </TouchableOpacity>
 
-          {/* Import Colis Button */}
-          <TouchableOpacity
-            style={[styles.clickableRow, styles.rowBorder]}
-            onPress={() => {
-              setImportText('');
-              setImportError(null);
-              setParsedColisCount(null);
-              setShowImportModal(true);
-            }}
-            activeOpacity={0.7}
-          >
-            <View style={styles.settingLeft}>
-              <View style={[styles.iconCircle, { backgroundColor: '#f0fdf4' }]}>
-                <Upload size={18} color="#16a34a" strokeWidth={2.2} />
-              </View>
-              <View style={styles.settingTextGroup}>
-                <Text style={styles.settingLabel}>Importer des colis</Text>
-                <Text style={styles.settingDescription}>
-                  Coller un JSON de colis ou fusionner des données
-                </Text>
-              </View>
+              {isDriveConnected ? (
+                <TouchableOpacity
+                  onPress={handleChangeGoogleAccount}
+                  disabled={isDriveBusy}
+                  style={styles.linkButton}
+                >
+                  <Text style={styles.linkButtonText}>Changer de compte Google</Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
-            <ChevronRight size={18} color="#94a3b8" />
-          </TouchableOpacity>
-        </View>
 
-        {/* ============================================================== */}
-        {/* 5. RESTORE APP / DANGER ZONE (EMPTY ALL DATA)                   */}
-        {/* ============================================================== */}
-        <View style={[styles.sectionCard, styles.dangerCard]}>
-          <View style={styles.sectionHeaderRow}>
-            <Text style={[styles.sectionTitle, { color: '#dc2626' }]}>
-              Restauration & Remise à Zéro
-            </Text>
-            <View style={styles.dangerBadge}>
-              <Text style={styles.dangerBadgeText}>Zone de Sécurité</Text>
+            {/* ---------- Data ---------- */}
+            <SectionTitle>Données</SectionTitle>
+            <View style={styles.card}>
+              <Row
+                icon={<Upload size={18} color={C.success} strokeWidth={2.2} />}
+                iconBg={C.successSoft}
+                title={isImporting ? 'Importation en cours...' : 'Importer des colis'}
+                subtitle="Depuis une archive ZIP de sauvegarde"
+                onPress={handleImportZip}
+                loading={isImporting}
+                loadingColor={C.success}
+              />
+              <Row
+                icon={<Trash2 size={18} color={C.danger} strokeWidth={2.2} />}
+                iconBg={C.dangerSoft}
+                title={isResetting ? 'Réinitialisation en cours...' : 'Réinitialiser la base de données'}
+                subtitle="Sauvegarde sur Drive puis suppression des colis"
+                onPress={handleResetDatabase}
+                loading={isResetting}
+                loadingColor={C.danger}
+                danger
+                last
+              />
             </View>
-          </View>
+          </>
+        )}
 
-          {/* Action 1: Empty All Data */}
-          <TouchableOpacity
-            style={styles.clickableRow}
-            onPress={handleEmptyAllData}
-            activeOpacity={0.7}
-          >
-            <View style={styles.settingLeft}>
-              <View style={[styles.iconCircle, { backgroundColor: '#fef2f2' }]}>
-                <Trash size={18} color="#dc2626" strokeWidth={2.2} />
-              </View>
-              <View style={styles.settingTextGroup}>
-                <Text style={[styles.settingLabel, { color: '#dc2626' }]}>
-                  Vider toutes les données
-                </Text>
-                <Text style={styles.settingDescription}>
-                  Restauration d'usine • Effacer tous les colis et clients
-                </Text>
-              </View>
+        {/* ---------- App info (admin only: a ramasseur sees only his info + logout) ---------- */}
+        {isAdmin && (
+          <>
+            <SectionTitle>Application</SectionTitle>
+            <View style={styles.card}>
+              <Row
+                icon={<Info size={18} color={C.textMuted} strokeWidth={2.2} />}
+                iconBg={C.divider}
+                title="Version"
+                subtitle="ColisExpress Mobile"
+                right={
+                  <View style={styles.versionBadge}>
+                    <Text style={styles.versionBadgeText}>v{Constants.expoConfig?.version || '1.0.0'}</Text>
+                  </View>
+                }
+                last
+              />
             </View>
-            <ChevronRight size={18} color="#dc2626" />
-          </TouchableOpacity>
+          </>
+        )}
 
-          {/* Action 2: Restore Default Demo Data */}
-          <TouchableOpacity
-            style={[styles.clickableRow, styles.rowBorder]}
-            onPress={handleRestoreDefaultData}
-            activeOpacity={0.7}
-          >
-            <View style={styles.settingLeft}>
-              <View style={[styles.iconCircle, { backgroundColor: '#fffbeb' }]}>
-                <RotateCcw size={18} color="#d97706" strokeWidth={2.2} />
-              </View>
-              <View style={styles.settingTextGroup}>
-                <Text style={[styles.settingLabel, { color: '#b45309' }]}>
-                  Restaurer les données démo
-                </Text>
-                <Text style={styles.settingDescription}>
-                  Recharger la liste standard des colis et clients de test
-                </Text>
-              </View>
-            </View>
-            <ChevronRight size={18} color="#94a3b8" />
-          </TouchableOpacity>
-        </View>
-
-        {/* ============================================================== */}
-        {/* 6. SYSTEM INFO & LOGOUT                                        */}
-        {/* ============================================================== */}
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionTitle}>Informations Système</Text>
-
-          <View style={styles.clickableRow}>
-            <View style={styles.settingLeft}>
-              <View style={[styles.iconCircle, { backgroundColor: '#f8fafc' }]}>
-                <Shield size={18} color="#64748b" strokeWidth={2.2} />
-              </View>
-              <View style={styles.settingTextGroup}>
-                <Text style={styles.settingLabel}>Version de l'application</Text>
-                <Text style={styles.settingDescription}>ColisExpress Mobile v2.0 • Pro</Text>
-              </View>
-            </View>
-            <View style={styles.versionBadge}>
-              <Text style={styles.versionBadgeText}>v2.0.0</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* --- Logout Button --- */}
+        {/* ---------- Logout ---------- */}
         <TouchableOpacity
-          style={styles.logoutBtn}
+          style={styles.logoutButton}
           onPress={handleLogout}
           activeOpacity={0.8}
           disabled={isLoggingOut}
         >
           {isLoggingOut ? (
-            <ActivityIndicator color="#dc2626" size="small" />
+            <ActivityIndicator color={C.danger} size="small" />
           ) : (
             <>
-              <LogOut size={18} color="#dc2626" strokeWidth={2.2} style={{ marginRight: 8 }} />
-              <Text style={styles.logoutBtnText}>Se déconnecter</Text>
+              <LogOut size={18} color={C.danger} strokeWidth={2.2} style={{ marginRight: 8 }} />
+              <Text style={styles.logoutButtonText}>Se déconnecter</Text>
             </>
           )}
         </TouchableOpacity>
       </ScrollView>
 
-      {/* ============================================================== */}
-      {/* MODAL: CHANGE PASSWORD                                         */}
-      {/* ============================================================== */}
+      {/* ---------- Import: file access permission popup ---------- */}
       <Modal
-        visible={showPasswordModal}
+        visible={showImportPermission}
         transparent
         animationType="fade"
-        onRequestClose={() => setShowPasswordModal(false)}
+        onRequestClose={() => setShowImportPermission(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <View style={styles.modalTitleRow}>
-                <View style={[styles.iconCircle, { backgroundColor: '#eff6ff' }]}>
-                  <Key size={18} color="#2563eb" strokeWidth={2.4} />
-                </View>
-                <View style={{ marginLeft: 10 }}>
-                  <Text style={styles.modalTitle}>Modifier le mot de passe</Text>
-                  <Text style={styles.modalSubtitle}>{userProfile.email}</Text>
-                </View>
-              </View>
-              <TouchableOpacity
-                onPress={() => setShowPasswordModal(false)}
-                style={styles.modalCloseBtn}
-              >
-                <X size={20} color="#64748b" />
-              </TouchableOpacity>
+          <View style={styles.modalCard}>
+            <View style={styles.modalIcon}>
+              <FolderOpen size={26} color={C.primary} strokeWidth={2.2} />
             </View>
-
-            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
-              {/* Old password */}
-              <Text style={styles.inputLabel}>Mot de passe actuel</Text>
-              <View style={styles.inputContainer}>
-                <Lock size={16} color="#94a3b8" style={{ marginRight: 8 }} />
-                <TextInput
-                  style={styles.textInput}
-                  placeholder="Saisissez votre mot de passe actuel"
-                  placeholderTextColor="#94a3b8"
-                  secureTextEntry={!showOldPass}
-                  value={oldPassword}
-                  onChangeText={setOldPassword}
-                  autoCapitalize="none"
-                />
-                <TouchableOpacity onPress={() => setShowOldPass(!showOldPass)}>
-                  {showOldPass ? (
-                    <EyeOff size={18} color="#64748b" />
-                  ) : (
-                    <Eye size={18} color="#64748b" />
-                  )}
-                </TouchableOpacity>
-              </View>
-
-              {/* New password */}
-              <Text style={[styles.inputLabel, { marginTop: 14 }]}>Nouveau mot de passe</Text>
-              <View style={styles.inputContainer}>
-                <Key size={16} color="#94a3b8" style={{ marginRight: 8 }} />
-                <TextInput
-                  style={styles.textInput}
-                  placeholder="Au moins 6 caractères"
-                  placeholderTextColor="#94a3b8"
-                  secureTextEntry={!showNewPass}
-                  value={newPassword}
-                  onChangeText={setNewPassword}
-                  autoCapitalize="none"
-                />
-                <TouchableOpacity onPress={() => setShowNewPass(!showNewPass)}>
-                  {showNewPass ? (
-                    <EyeOff size={18} color="#64748b" />
-                  ) : (
-                    <Eye size={18} color="#64748b" />
-                  )}
-                </TouchableOpacity>
-              </View>
-
-              {/* Strength Meter */}
-              {newPassword.length > 0 && (
-                <View style={styles.strengthContainer}>
-                  <View style={styles.strengthBarBg}>
-                    <View
-                      style={[
-                        styles.strengthBarFill,
-                        { width: passStrength.width as any, backgroundColor: passStrength.color },
-                      ]}
-                    />
-                  </View>
-                  <Text style={[styles.strengthText, { color: passStrength.color }]}>
-                    {passStrength.label}
-                  </Text>
-                </View>
-              )}
-
-              {/* Confirm new password */}
-              <Text style={[styles.inputLabel, { marginTop: 14 }]}>
-                Confirmer le nouveau mot de passe
-              </Text>
-              <View style={styles.inputContainer}>
-                <Lock size={16} color="#94a3b8" style={{ marginRight: 8 }} />
-                <TextInput
-                  style={styles.textInput}
-                  placeholder="Répétez le nouveau mot de passe"
-                  placeholderTextColor="#94a3b8"
-                  secureTextEntry={!showConfirmPass}
-                  value={confirmPassword}
-                  onChangeText={setConfirmPassword}
-                  autoCapitalize="none"
-                />
-                <TouchableOpacity onPress={() => setShowConfirmPass(!showConfirmPass)}>
-                  {showConfirmPass ? (
-                    <EyeOff size={18} color="#64748b" />
-                  ) : (
-                    <Eye size={18} color="#64748b" />
-                  )}
-                </TouchableOpacity>
-              </View>
-
-              {confirmPassword.length > 0 && (
-                <View style={styles.matchIndicator}>
-                  {newPassword === confirmPassword ? (
-                    <View style={styles.matchRow}>
-                      <Check size={14} color="#16a34a" />
-                      <Text style={styles.matchTextSuccess}>Les mots de passe correspondent</Text>
-                    </View>
-                  ) : (
-                    <View style={styles.matchRow}>
-                      <X size={14} color="#dc2626" />
-                      <Text style={styles.matchTextError}>Les mots de passe ne correspondent pas</Text>
-                    </View>
-                  )}
-                </View>
-              )}
-            </ScrollView>
-
-            {/* Actions */}
-            <View style={styles.modalActionButtons}>
+            <Text style={styles.modalTitle}>Accès à vos fichiers</Text>
+            <Text style={styles.modalText}>
+              ColisExpress a besoin d'accéder à vos dossiers pour que vous puissiez choisir
+              l'archive ZIP de sauvegarde des colis à importer.{'\n\n'}
+              Seul le fichier que vous sélectionnez sera envoyé.
+            </Text>
+            <View style={styles.modalActions}>
               <TouchableOpacity
-                style={styles.modalCancelBtn}
-                onPress={() => setShowPasswordModal(false)}
+                style={[styles.modalButton, styles.modalButtonSecondary]}
+                onPress={() => setShowImportPermission(false)}
               >
-                <Text style={styles.modalCancelText}>Annuler</Text>
+                <Text style={styles.modalButtonSecondaryText}>Refuser</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={styles.modalSubmitBtn}
-                onPress={handleSavePassword}
-                disabled={isChangingPassword}
+                style={[styles.modalButton, styles.modalButtonPrimary]}
+                onPress={pickAndImportZip}
               >
-                {isChangingPassword ? (
-                  <ActivityIndicator color="#FFFFFF" size="small" />
-                ) : (
-                  <Text style={styles.modalSubmitText}>Enregistrer</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* ============================================================== */}
-      {/* MODAL: EXPORT COLIS                                            */}
-      {/* ============================================================== */}
-      <Modal
-        visible={showExportModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowExportModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <View style={styles.modalTitleRow}>
-                <View style={[styles.iconCircle, { backgroundColor: '#eff6ff' }]}>
-                  <Download size={18} color="#2563eb" strokeWidth={2.4} />
-                </View>
-                <View style={{ marginLeft: 10 }}>
-                  <Text style={styles.modalTitle}>Exporter les Colis</Text>
-                  <Text style={styles.modalSubtitle}>{activeColisList.length} colis disponibles</Text>
-                </View>
-              </View>
-              <TouchableOpacity
-                onPress={() => setShowExportModal(false)}
-                style={styles.modalCloseBtn}
-              >
-                <X size={20} color="#64748b" />
-              </TouchableOpacity>
-            </View>
-
-            {/* Format Selection */}
-            <Text style={styles.inputLabel}>Sélectionnez le format d'exportation</Text>
-            <View style={styles.formatSelector}>
-              <TouchableOpacity
-                style={[
-                  styles.formatOption,
-                  exportFormat === 'json' && styles.formatOptionActive,
-                ]}
-                onPress={() => setExportFormat('json')}
-                activeOpacity={0.8}
-              >
-                <FileText
-                  size={20}
-                  color={exportFormat === 'json' ? '#2563eb' : '#64748b'}
-                  style={{ marginBottom: 4 }}
-                />
-                <Text
-                  style={[
-                    styles.formatOptionTitle,
-                    exportFormat === 'json' && styles.formatOptionTitleActive,
-                  ]}
-                >
-                  JSON
-                </Text>
-                <Text style={styles.formatOptionDesc}>Sauvegarde complète</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.formatOption,
-                  exportFormat === 'csv' && styles.formatOptionActive,
-                ]}
-                onPress={() => setExportFormat('csv')}
-                activeOpacity={0.8}
-              >
-                <FileSpreadsheet
-                  size={20}
-                  color={exportFormat === 'csv' ? '#2563eb' : '#64748b'}
-                  style={{ marginBottom: 4 }}
-                />
-                <Text
-                  style={[
-                    styles.formatOptionTitle,
-                    exportFormat === 'csv' && styles.formatOptionTitleActive,
-                  ]}
-                >
-                  CSV / Excel
-                </Text>
-                <Text style={styles.formatOptionDesc}>Tableur & Rapports</Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* Export Summary Box */}
-            <View style={styles.exportSummaryBox}>
-              <Text style={styles.exportSummaryTitle}>Aperçu du contenu :</Text>
-              <Text style={styles.exportSummaryItem}>• {activeColisList.length} colis inclus</Text>
-              <Text style={styles.exportSummaryItem}>
-                • Poids total :{' '}
-                {activeColisList.reduce((acc, c) => acc + (c.weight || 0), 0).toFixed(1)} kg
-              </Text>
-              <Text style={styles.exportSummaryItem}>
-                • Montant total :{' '}
-                {activeColisList.reduce((acc, c) => acc + (c.price || 0), 0)} €
-              </Text>
-            </View>
-
-            {/* Action Buttons */}
-            <View style={styles.modalActionButtons}>
-              <TouchableOpacity
-                style={styles.modalCancelBtn}
-                onPress={() => setShowExportModal(false)}
-              >
-                <Text style={styles.modalCancelText}>Annuler</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.modalSubmitBtn}
-                onPress={handleTriggerExport}
-                activeOpacity={0.8}
-              >
-                <Download size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
-                <Text style={styles.modalSubmitText}>Exporter & Partager</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* ============================================================== */}
-      {/* MODAL: IMPORT COLIS                                            */}
-      {/* ============================================================== */}
-      <Modal
-        visible={showImportModal}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowImportModal(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <View style={styles.modalTitleRow}>
-                <View style={[styles.iconCircle, { backgroundColor: '#f0fdf4' }]}>
-                  <Upload size={18} color="#16a34a" strokeWidth={2.4} />
-                </View>
-                <View style={{ marginLeft: 10 }}>
-                  <Text style={styles.modalTitle}>Importer des Colis</Text>
-                  <Text style={styles.modalSubtitle}>Format JSON attendu</Text>
-                </View>
-              </View>
-              <TouchableOpacity
-                onPress={() => setShowImportModal(false)}
-                style={styles.modalCloseBtn}
-              >
-                <X size={20} color="#64748b" />
-              </TouchableOpacity>
-            </View>
-
-            {/* Quick Template Button */}
-            <TouchableOpacity
-              style={styles.templateBtn}
-              onPress={() => {
-                const sampleStr = JSON.stringify(SAMPLE_IMPORT_COLIS, null, 2);
-                handleImportTextChange(sampleStr);
-              }}
-              activeOpacity={0.7}
-            >
-              <FileText size={15} color="#2563eb" style={{ marginRight: 6 }} />
-              <Text style={styles.templateBtnText}>Charger un exemple de colis valide</Text>
-            </TouchableOpacity>
-
-            <Text style={styles.inputLabel}>Coller les données JSON des colis :</Text>
-            <TextInput
-              style={styles.importTextArea}
-              multiline
-              numberOfLines={7}
-              placeholder="Exemple : [ { &quot;id&quot;: &quot;CX-1001&quot;, &quot;senderName&quot;: &quot;Ahmed&quot;, ... } ]"
-              placeholderTextColor="#94a3b8"
-              value={importText}
-              onChangeText={handleImportTextChange}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-
-            {/* Validation Feedback */}
-            {parsedColisCount !== null && (
-              <View style={styles.importSuccessBox}>
-                <CheckCircle2 size={16} color="#16a34a" style={{ marginRight: 6 }} />
-                <Text style={styles.importSuccessText}>
-                  {parsedColisCount} colis valide{parsedColisCount > 1 ? 's' : ''} détecté
-                  {parsedColisCount > 1 ? 's' : ''} !
-                </Text>
-              </View>
-            )}
-
-            {importError && (
-              <View style={styles.importErrorBox}>
-                <X size={16} color="#dc2626" style={{ marginRight: 6 }} />
-                <Text style={styles.importErrorText}>{importError}</Text>
-              </View>
-            )}
-
-            {/* Action Buttons: Merge or Replace */}
-            <View style={styles.importActionRow}>
-              <TouchableOpacity
-                style={styles.importMergeBtn}
-                onPress={() => handleExecuteImport('merge')}
-                disabled={!parsedColisCount}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.importMergeBtnText}>
-                  Fusionner (+{parsedColisCount || 0})
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.importReplaceBtn}
-                onPress={() => handleExecuteImport('replace')}
-                disabled={!parsedColisCount}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.importReplaceBtnText}>Remplacer tout</Text>
+                <Text style={styles.modalButtonPrimaryText}>Autoriser</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1250,817 +817,350 @@ export default function SettingsPage({
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Styles                                                              */
+/* ------------------------------------------------------------------ */
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
-  },
-  headerWrapper: {
-    backgroundColor: '#1d4ed8',
-    paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) + 8 : 12,
-    paddingBottom: 16,
-    paddingHorizontal: 18,
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
-    shadowColor: '#1d4ed8',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 6,
-  },
-  headerTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  brandContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  logoBadge: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 3,
-    shadowColor: '#1e40af',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.35,
-    shadowRadius: 3,
-    elevation: 3,
-  },
-  logoImage: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 10,
-  },
-  titleContainer: {
-    marginLeft: 12,
-  },
-  headerTitle: {
-    color: '#FFFFFF',
-    fontSize: 20,
-    fontWeight: '800',
-    letterSpacing: -0.2,
-  },
-  headerSubtitle: {
-    color: '#bfdbfe',
-    fontSize: 11.5,
-    fontWeight: '500',
-    marginTop: 1,
+    backgroundColor: C.bg,
   },
   scrollContent: {
     paddingHorizontal: 16,
     paddingTop: 16,
-    paddingBottom: 35,
+    paddingBottom: 32,
   },
 
-  /* --- Profile Card --- */
-  profileCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 16,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#64748b',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  profileHeader: {
+  /* Page title */
+  pageTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    marginBottom: 16,
   },
-  avatarWrapper: {
-    position: 'relative',
-    marginRight: 14,
-  },
-  avatarCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 18,
-    backgroundColor: '#2563eb',
+  pageTitleIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: C.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#1d4ed8',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 3,
+    marginRight: 12,
+  },
+  pageTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: C.text,
+  },
+  pageSubtitle: {
+    fontSize: 13,
+    color: C.textMuted,
+    marginTop: 1,
+    fontWeight: '500',
+  },
+
+  sectionTitle: {
+    color: C.textSoft,
+    fontSize: 12,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginTop: 8,
+    marginBottom: 8,
+    marginLeft: 4,
+  },
+
+  /* Card */
+  card: {
+    backgroundColor: C.card,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: C.border,
+    paddingHorizontal: 14,
+    paddingVertical: 4,
+    marginBottom: 14,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1.5,
+  },
+
+  /* Profile */
+  profileLoading: {
+    paddingVertical: 22,
+    alignItems: 'center',
+  },
+  profileRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+  },
+  avatar: {
+    width: 50,
+    height: 50,
+    borderRadius: 16,
+    backgroundColor: C.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
   },
   avatarText: {
     color: '#FFFFFF',
     fontSize: 18,
     fontWeight: '800',
   },
-  onlineBadge: {
-    position: 'absolute',
-    bottom: -2,
-    right: -2,
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: '#10b981',
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-  },
-  profileInfo: {
-    flex: 1,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
   profileName: {
-    color: '#0f172a',
+    color: C.text,
     fontSize: 16,
     fontWeight: '800',
   },
-  statusPill: {
-    backgroundColor: '#dcfce7',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-  },
-  statusPillText: {
-    color: '#15803d',
-    fontSize: 10.5,
-    fontWeight: '700',
-  },
-  profileRole: {
-    color: '#2563eb',
-    fontSize: 12,
-    fontWeight: '600',
-    marginTop: 2,
-  },
-  profileAgency: {
-    color: '#64748b',
-    fontSize: 11.5,
-    marginTop: 1,
-  },
-  profileDetails: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
-  },
-  profileDetailRow: {
+  profileEmailRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    marginTop: 3,
   },
-  profileDetailText: {
-    color: '#475569',
+  profileEmail: {
+    color: C.textMuted,
     fontSize: 12.5,
     fontWeight: '500',
+    flexShrink: 1,
   },
-  modifyPasswordBtn: {
-    marginTop: 12,
+  roleBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#eff6ff',
+    backgroundColor: C.primarySoft,
     borderWidth: 1,
-    borderColor: '#bfdbfe',
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    borderColor: C.primaryBorder,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    marginLeft: 8,
   },
-  modifyPasswordLeft: {
+  roleBadgeText: {
+    color: C.primaryDark,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+
+  /* Rows */
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
+    paddingVertical: 12,
   },
-  keyIconCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: '#dbeafe',
+  rowDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: C.divider,
+  },
+  rowIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 10,
+    marginRight: 12,
   },
-  modifyPasswordText: {
-    color: '#1d4ed8',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  modifyPasswordSubtext: {
-    color: '#60a5fa',
-    fontSize: 11,
-    marginTop: 1,
-  },
-
-  /* --- Section Card --- */
-  sectionCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 16,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#64748b',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  dangerCard: {
-    borderColor: '#fecaca',
-    backgroundColor: '#fffcfc',
-  },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  sectionTitle: {
-    color: '#94a3b8',
-    fontSize: 11.5,
-    fontWeight: '800',
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
-  countBadge: {
-    backgroundColor: '#eff6ff',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-  },
-  countBadgeText: {
-    color: '#2563eb',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  dangerBadge: {
-    backgroundColor: '#fee2e2',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-  },
-  dangerBadgeText: {
-    color: '#dc2626',
-    fontSize: 10.5,
-    fontWeight: '700',
-  },
-
-  /* --- Route Item --- */
-  routeItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#f8fafc',
-    borderRadius: 14,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  routeInfoLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  rowText: {
     flex: 1,
+    marginRight: 8,
   },
-  flagsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  routeArrow: {
-    color: '#2563eb',
-    fontSize: 13,
-    fontWeight: '800',
-    marginHorizontal: 4,
-  },
-  routeTitle: {
-    color: '#0f172a',
-    fontSize: 13.5,
+  rowTitle: {
+    color: C.text,
+    fontSize: 14,
     fontWeight: '700',
   },
-  routeSubtitle: {
-    color: '#64748b',
-    fontSize: 11,
-    marginTop: 1,
-  },
-  swapBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#eff6ff',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#bfdbfe',
-  },
-  swapBtnText: {
-    color: '#2563eb',
+  rowSubtitle: {
+    color: C.textMuted,
     fontSize: 12,
-    fontWeight: '700',
+    marginTop: 2,
   },
 
-  /* --- Google Drive Section --- */
-  cloudStatusBadge: {
+  /* Google Drive */
+  driveHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f0fdf4',
+    paddingTop: 12,
+    paddingBottom: 12,
+  },
+  driveIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    backgroundColor: C.bg,
+    borderWidth: 1,
+    borderColor: C.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  driveTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 2,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#bbf7d0',
   },
-  cloudStatusDot: {
+  statusPillOn: {
+    backgroundColor: C.successSoft,
+    borderColor: '#BBF7D0',
+  },
+  statusPillOff: {
+    backgroundColor: C.divider,
+    borderColor: C.border,
+  },
+  statusDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#16a34a',
     marginRight: 5,
   },
-  cloudStatusText: {
-    color: '#16a34a',
+  statusPillText: {
     fontSize: 11,
     fontWeight: '700',
   },
-  driveAccountBox: {
-    backgroundColor: '#f8fafc',
-    borderRadius: 14,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    marginBottom: 10,
+  iconButton: {
+    padding: 8,
+    borderRadius: 10,
   },
-  driveAccountLeft: {
+  primaryButton: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  driveIconBox: {
-    width: 44,
-    height: 44,
+    justifyContent: 'center',
+    backgroundColor: C.primary,
+    paddingVertical: 13,
     borderRadius: 12,
+    marginBottom: 12,
+  },
+  primaryButtonIcon: {
+    width: 24,
+    height: 24,
+    borderRadius: 7,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
+    marginRight: 8,
   },
-  driveAccountTitle: {
-    color: '#0f172a',
-    fontSize: 13.5,
-    fontWeight: '700',
-  },
-  driveAccountEmail: {
-    color: '#2563eb',
-    fontSize: 12,
-    fontWeight: '600',
-    marginTop: 1,
-  },
-  driveLastSync: {
-    color: '#64748b',
-    fontSize: 11,
-    marginTop: 2,
-  },
-  driveToggleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-    marginBottom: 12,
-  },
-  driveToggleTitle: {
-    color: '#0f172a',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  driveToggleSub: {
-    color: '#64748b',
-    fontSize: 11,
-    marginTop: 2,
-  },
-  backupDriveBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#0066da',
-    paddingVertical: 12,
-    borderRadius: 14,
-    shadowColor: '#0066da',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  backupDriveBtnText: {
+  primaryButtonText: {
     color: '#FFFFFF',
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: '700',
+  },
+  linkButton: {
+    alignSelf: 'center',
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    marginTop: -4,
+    marginBottom: 10,
+  },
+  linkButtonText: {
+    color: C.primary,
+    fontSize: 12.5,
+    fontWeight: '600',
   },
 
-  /* --- Clickable rows --- */
-  clickableRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 10,
-  },
-  rowBorder: {
-    borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
-    marginTop: 4,
-    paddingTop: 12,
-  },
-  settingLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-    marginRight: 10,
-  },
-  iconCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  settingTextGroup: {
-    flex: 1,
-  },
-  settingLabel: {
-    color: '#0f172a',
-    fontSize: 13.5,
-    fontWeight: '700',
-  },
-  settingDescription: {
-    color: '#64748b',
-    fontSize: 11.5,
-    marginTop: 1,
-  },
+  /* Version */
   versionBadge: {
-    backgroundColor: '#f1f5f9',
+    backgroundColor: C.divider,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
   },
   versionBadgeText: {
-    color: '#475569',
+    color: C.textMuted,
     fontSize: 11,
     fontWeight: '700',
   },
-  logoutBtn: {
+
+  /* Logout */
+  logoutButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fef2f2',
+    backgroundColor: C.dangerSoft,
     borderWidth: 1,
-    borderColor: '#fecaca',
+    borderColor: C.dangerBorder,
     paddingVertical: 14,
-    borderRadius: 18,
+    borderRadius: 14,
     marginTop: 4,
-    marginBottom: 10,
   },
-  logoutBtnText: {
-    color: '#dc2626',
+  logoutButtonText: {
+    color: C.danger,
     fontSize: 14,
     fontWeight: '700',
   },
 
-  /* --- Modal Styles --- */
+  /* Modal */
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
     justifyContent: 'center',
-    padding: 18,
+    padding: 20,
   },
-  modalContent: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 22,
+  modalCard: {
+    backgroundColor: C.card,
+    borderRadius: 20,
     padding: 20,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.18,
     shadowRadius: 10,
     elevation: 8,
   },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 16,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-  },
-  modalTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  modalTitle: {
-    color: '#0f172a',
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  modalSubtitle: {
-    color: '#64748b',
-    fontSize: 11.5,
-    marginTop: 1,
-  },
-  modalCloseBtn: {
-    padding: 4,
-  },
-  inputLabel: {
-    color: '#334155',
-    fontSize: 12.5,
-    fontWeight: '700',
-    marginBottom: 6,
-  },
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    height: 44,
-  },
-  textInput: {
-    flex: 1,
-    color: '#0f172a',
-    fontSize: 13,
-  },
-  strengthContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 6,
-  },
-  strengthBarBg: {
-    flex: 1,
-    height: 4,
-    backgroundColor: '#e2e8f0',
-    borderRadius: 2,
-    overflow: 'hidden',
-    marginRight: 8,
-  },
-  strengthBarFill: {
-    height: '100%',
-  },
-  strengthText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  matchIndicator: {
-    marginTop: 6,
-  },
-  matchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  matchTextSuccess: {
-    color: '#16a34a',
-    fontSize: 11.5,
-    fontWeight: '600',
-    marginLeft: 4,
-  },
-  matchTextError: {
-    color: '#dc2626',
-    fontSize: 11.5,
-    fontWeight: '600',
-    marginLeft: 4,
-  },
-  modalActionButtons: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    marginTop: 18,
-    gap: 10,
-  },
-  modalCancelBtn: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    backgroundColor: '#f1f5f9',
-  },
-  modalCancelText: {
-    color: '#475569',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  modalSubmitBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 18,
-    borderRadius: 12,
-    backgroundColor: '#2563eb',
-  },
-  modalSubmitText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-
-  /* --- Export Modal Format Selector --- */
-  formatSelector: {
-    flexDirection: 'row',
-    gap: 12,
-    marginBottom: 14,
-  },
-  formatOption: {
-    flex: 1,
-    backgroundColor: '#f8fafc',
-    borderWidth: 1.5,
-    borderColor: '#e2e8f0',
-    borderRadius: 14,
-    padding: 12,
-    alignItems: 'center',
-  },
-  formatOptionActive: {
-    borderColor: '#2563eb',
-    backgroundColor: '#eff6ff',
-  },
-  formatOptionTitle: {
-    color: '#334155',
-    fontSize: 13.5,
-    fontWeight: '700',
-  },
-  formatOptionTitleActive: {
-    color: '#2563eb',
-  },
-  formatOptionDesc: {
-    color: '#64748b',
-    fontSize: 10.5,
-    marginTop: 2,
-    textAlign: 'center',
-  },
-  exportSummaryBox: {
-    backgroundColor: '#f8fafc',
-    borderRadius: 12,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  exportSummaryTitle: {
-    color: '#0f172a',
-    fontSize: 12.5,
-    fontWeight: '700',
-    marginBottom: 4,
-  },
-  exportSummaryItem: {
-    color: '#475569',
-    fontSize: 12,
-    lineHeight: 18,
-  },
-
-  /* --- Import Modal Styles --- */
-  templateBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    backgroundColor: '#eff6ff',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: '#bfdbfe',
-  },
-  templateBtnText: {
-    color: '#2563eb',
-    fontSize: 11.5,
-    fontWeight: '700',
-  },
-  importTextArea: {
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-    borderRadius: 12,
-    padding: 12,
-    color: '#0f172a',
-    fontSize: 12,
-    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
-    height: 120,
-    textAlignVertical: 'top',
-  },
-  importSuccessBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f0fdf4',
-    padding: 8,
-    borderRadius: 8,
-    marginTop: 8,
-    borderWidth: 1,
-    borderColor: '#bbf7d0',
-  },
-  importSuccessText: {
-    color: '#15803d',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  importErrorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fef2f2',
-    padding: 8,
-    borderRadius: 8,
-    marginTop: 8,
-    borderWidth: 1,
-    borderColor: '#fecaca',
-  },
-  importErrorText: {
-    color: '#dc2626',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  importActionRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 16,
-  },
-  importMergeBtn: {
-    flex: 1,
-    backgroundColor: '#2563eb',
-    paddingVertical: 11,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  importMergeBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  importReplaceBtn: {
-    flex: 1,
-    backgroundColor: '#dc2626',
-    paddingVertical: 11,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  importReplaceBtnText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  adminSectionBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#EEF2FF',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-  },
-  adminSectionBadgeText: {
-    color: '#4F46E5',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  adminNavBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0',
-    borderRadius: 14,
-    padding: 14,
-    shadowColor: '#2563EB',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  adminNavLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-    marginRight: 10,
-  },
-  adminNavIconWrapper: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: '#EFF6FF',
+  modalIcon: {
+    alignSelf: 'center',
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    backgroundColor: C.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
+    marginBottom: 12,
   },
-  adminNavTitle: {
-    fontSize: 15,
+  modalTitle: {
+    color: C.text,
+    fontSize: 17,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  modalText: {
+    color: C.textMuted,
+    fontSize: 13.5,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginTop: 8,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 20,
+  },
+  modalButton: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  modalButtonSecondary: {
+    backgroundColor: C.divider,
+  },
+  modalButtonSecondaryText: {
+    color: C.textMuted,
+    fontSize: 14,
     fontWeight: '700',
-    color: '#0F172A',
   },
-  adminNavSub: {
-    fontSize: 12,
-    color: '#64748B',
-    marginTop: 2,
+  modalButtonPrimary: {
+    backgroundColor: C.primary,
+  },
+  modalButtonPrimaryText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
   },
 });

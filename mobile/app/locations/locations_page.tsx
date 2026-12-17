@@ -11,8 +11,7 @@ import {
   RefreshControl,
   Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { MapPin, Plus, Search, Trash2, Edit3, X } from 'lucide-react-native';
+import { MapPin, Plus, Search, Trash2, Pencil, X, RefreshCw } from 'lucide-react-native';
 import { MoroccoFlagBadge, FranceFlagBadge } from '../../components/common/Icons';
 
 import AddLocationPage from './add_location';
@@ -27,31 +26,20 @@ export interface LocationItem {
   country: LocationCountry;
 }
 
-export const initialLocations: LocationItem[] = [
-  { id: 'LOC-201', city: 'Casablanca', country: 'morocco' },
-  { id: 'LOC-202', city: 'Marrakech', country: 'morocco' },
-  { id: 'LOC-203', city: 'Rabat', country: 'morocco' },
-  { id: 'LOC-204', city: 'Tangier', country: 'morocco' },
-  { id: 'LOC-205', city: 'Fes', country: 'morocco' },
-  { id: 'LOC-301', city: 'Paris', country: 'france' },
-  { id: 'LOC-302', city: 'Lyon', country: 'france' },
-  { id: 'LOC-303', city: 'Marseille', country: 'france' },
-  { id: 'LOC-304', city: 'Nice', country: 'france' },
-  { id: 'LOC-305', city: 'Toulouse', country: 'france' },
-];
-
 export default function LocationsPage() {
-  const [locations, setLocations] = useState<LocationItem[]>(initialLocations);
+  const [locations, setLocations] = useState<LocationItem[]>([]);
   const [countryTab, setCountryTab] = useState<LocationCountry>('morocco');
   const [search, setSearch] = useState('');
   const [showAddPage, setShowAddPage] = useState(false);
   const [editingLocation, setEditingLocation] = useState<LocationItem | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
   const fetchLocations = async () => {
     try {
       setLoading(true);
+      setLoadError(null);
       const [marocData, franceData] = await Promise.all([
         getLocations('Maroc'),
         getLocations('France'),
@@ -73,6 +61,7 @@ export default function LocationsPage() {
       setLocations(mapped);
     } catch (err: any) {
       console.warn('Failed to fetch locations from API:', err?.response?.data || err?.message || err);
+      setLoadError(err?.response?.data?.message || 'Impossible de charger les villes.');
     } finally {
       setLoading(false);
     }
@@ -144,17 +133,19 @@ export default function LocationsPage() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <View>
-          <View style={styles.titleRow}>
-            <MapPin size={22} color="#1d4ed8" strokeWidth={2.4} style={{ marginRight: 6 }} />
-            <Text style={styles.title}>Villes & Agences</Text>
+        <View style={styles.titleRow}>
+          <View style={styles.titleIcon}>
+            <MapPin size={20} color="#1D4ED8" strokeWidth={2.4} />
           </View>
-          <Text style={styles.subtitle}>
-            {locations.filter((item) => item.country === countryTab).length} villes en {countryTab === 'morocco' ? 'Maroc' : 'France'}
-          </Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.title}>Villes & Agences</Text>
+            <Text style={styles.subtitle}>
+              {locations.filter((item) => item.country === countryTab).length} villes en {countryTab === 'morocco' ? 'Maroc' : 'France'}
+            </Text>
+          </View>
         </View>
 
         <TouchableOpacity
@@ -218,7 +209,15 @@ export default function LocationsPage() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#2563eb']} />
         }
       >
-        {loading && !refreshing && locations.length === 0 ? (
+        {loadError && locations.length === 0 ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyText}>{loadError}</Text>
+            <TouchableOpacity style={styles.retryButton} onPress={fetchLocations} activeOpacity={0.8}>
+              <RefreshCw size={14} color="#2563EB" style={{ marginRight: 6 }} />
+              <Text style={styles.retryText}>Réessayer</Text>
+            </TouchableOpacity>
+          </View>
+        ) : loading && !refreshing && locations.length === 0 ? (
           <View style={styles.emptyState}>
             <ActivityIndicator size="large" color="#2563eb" />
             <Text style={styles.emptyText}>Chargement des localisations...</Text>
@@ -249,7 +248,7 @@ export default function LocationsPage() {
                   activeOpacity={0.7}
                   accessibilityLabel="Modifier"
                 >
-                  <Edit3 size={15} color="#d97706" />
+                  <Pencil size={15} color="#2563EB" />
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -258,7 +257,7 @@ export default function LocationsPage() {
                   activeOpacity={0.7}
                   accessibilityLabel="Supprimer"
                 >
-                  <Trash2 size={15} color="#ef4444" />
+                  <Trash2 size={15} color="#DC2626" />
                 </TouchableOpacity>
               </View>
             </View>
@@ -268,6 +267,7 @@ export default function LocationsPage() {
 
       {showAddPage && (
         <AddLocationPage
+          defaultCountry={countryTab}
           onClose={() => setShowAddPage(false)}
           onSave={(newLocation) => {
             handleAddLocation(newLocation);
@@ -286,7 +286,7 @@ export default function LocationsPage() {
           }}
         />
       )}
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -295,7 +295,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#f8fafc',
     paddingHorizontal: 16,
-    paddingTop: 12,
+    paddingTop: 16,
   },
   header: {
     flexDirection: 'row',
@@ -306,6 +306,17 @@ const styles = StyleSheet.create({
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flex: 1,
+    marginRight: 10,
+  },
+  titleIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
   },
   title: {
     fontSize: 22,
@@ -319,17 +330,12 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   addButton: {
-    backgroundColor: '#2563eb',
+    backgroundColor: '#2563EB',
     paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingVertical: 10,
     borderRadius: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    shadowColor: '#2563eb',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 3,
   },
   addButtonText: {
     color: '#FFFFFF',
@@ -400,14 +406,14 @@ const styles = StyleSheet.create({
   },
   locationCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 14,
     marginBottom: 10,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#f1f5f9',
+    borderColor: '#E2E8F0',
     shadowColor: '#0f172a',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.04,
@@ -442,12 +448,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   editButton: {
-    backgroundColor: '#fef3c7',
+    backgroundColor: '#EFF6FF',
     padding: 8,
     borderRadius: 8,
   },
   deleteButton: {
-    backgroundColor: '#fee2e2',
+    backgroundColor: '#FEF2F2',
     padding: 8,
     borderRadius: 8,
   },
@@ -456,6 +462,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: 50,
     gap: 10,
+  },
+  retryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  retryText: {
+    color: '#2563EB',
+    fontSize: 13,
+    fontWeight: '700',
   },
   emptyText: {
     color: '#94a3b8',

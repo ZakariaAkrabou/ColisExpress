@@ -15,8 +15,9 @@ import Footer, { TabType } from '../components/layout/Footer';
 import SplashScreen from './auth/splash';
 import LoginScreen from './auth/login';
 
-import { INITIAL_COLIS } from '../services/mockData';
-import type { Colis } from '../types/colis.types';
+import { setUnauthorizedHandler } from '../services/api';
+import { storage } from '../services/storage';
+import { getCurrentUser, CurrentUser } from '../features/auth/session';
 import {
   getClients,
   createClient,
@@ -32,12 +33,35 @@ export default function AppScreen() {
   const [currentRoute, setCurrentRoute] = useState<AppRoute>('home');
   const [direction, setDirection] = useState<'MA_TO_FR' | 'FR_TO_MA'>('MA_TO_FR');
 
-  const [colisList, setColisList] = useState<Colis[]>(INITIAL_COLIS);
   const [clientsList, setClientsList] = useState<Client[]>([]);
+  const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
 
-  // Load clients from MongoDB when the app starts.
+  // Session ended on the server (token expired, account disabled, forced logout):
+  // clear the token and go back to the login screen.
   useEffect(() => {
+    setUnauthorizedHandler(async () => {
+      await storage.removeToken().catch(() => {});
+      setCurrentUser(null);
+      setClientsList([]);
+      setCurrentRoute('home');
+      setFlowState((prev) => {
+        if (prev === 'app') {
+          Alert.alert('Session terminée', 'Veuillez vous reconnecter.');
+        }
+        return 'login';
+      });
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
+
+  // Once logged in: load who is connected and the clients (both need the token).
+  useEffect(() => {
+    if (flowState !== 'app') return;
     let isMounted = true;
+
+    getCurrentUser().then((user) => {
+      if (isMounted) setCurrentUser(user);
+    });
 
     const loadClients = async () => {
       try {
@@ -52,7 +76,8 @@ export default function AppScreen() {
           error?.message ||
           'Impossible de récupérer les clients.';
 
-        if (isMounted) {
+        // 401 is handled globally (back to login)
+        if (isMounted && error?.response?.status !== 401) {
           Alert.alert('Erreur de connexion', message);
         }
       }
@@ -63,7 +88,7 @@ export default function AppScreen() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [flowState]);
 
   const toggleDirection = () => {
     setDirection((prev) => (prev === 'MA_TO_FR' ? 'FR_TO_MA' : 'MA_TO_FR'));
@@ -172,7 +197,6 @@ export default function AppScreen() {
       case 'docs':
         return (
           <DocsPage
-            colisList={colisList}
             direction={direction}
             onNavigateToColis={() => setCurrentRoute('colis')}
           />
@@ -184,7 +208,7 @@ export default function AppScreen() {
       case 'home':
         return (
           <HomeScreen
-            userName="Zakaria"
+            userName={currentUser?.name || ''}
             direction={direction}
             onSelectDirection={(selectedDir) => {
               setDirection(selectedDir);
@@ -206,7 +230,6 @@ export default function AppScreen() {
         return (
           <ClientsPage
             clientsList={clientsList}
-            colisList={colisList}
             onAddClient={handleAddClient}
             onUpdateClient={handleUpdateClient}
             onDeleteClient={handleDeleteClient}
@@ -217,30 +240,19 @@ export default function AppScreen() {
       case 'more':
         return (
           <SettingsPage
-            direction={direction}
-            onChangeDirection={setDirection}
-            onResetDirection={() => setCurrentRoute('home')}
-            colisList={colisList}
-            clientsList={clientsList}
-            onUpdateColisList={setColisList}
-            onClearAllData={() => {
-              // This only clears local Colis data.
-              // It does not delete MongoDB clients.
-              setColisList([]);
+            onLogout={() => {
+              setCurrentUser(null);
+              setClientsList([]);
+              setCurrentRoute('home');
+              setFlowState('login');
             }}
-            onRestoreDefaultData={() => {
-              // Restore Colis mock data only.
-              // MongoDB clients remain unchanged.
-              setColisList(INITIAL_COLIS);
-            }}
-            onLogout={() => setFlowState('login')}
           />
         );
 
       default:
         return (
           <HomeScreen
-            userName="Zakaria"
+            userName={currentUser?.name || ''}
             direction={direction}
             onSelectDirection={(selectedDir) => {
               setDirection(selectedDir);

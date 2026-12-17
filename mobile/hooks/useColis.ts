@@ -1,6 +1,6 @@
 //useColis.ts
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   getColis,
@@ -19,18 +19,26 @@ import type {
   ColisFilters,
 } from '../types/colis.types';
 
-export const useColis = () => {
+/**
+ * @param direction Optional route (FR_TO_MA / MA_TO_FR). When given, only the colis
+ * of that route are loaded and refreshed. Without it, all colis are loaded.
+ */
+export const useColis = (direction?: ColisFilters['direction']) => {
   const [colis, setColis] = useState<Colis[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Ignore answers to older requests (e.g. the user switched route quickly)
+  const requestIdRef = useRef(0);
+
   const fetchColis = useCallback(async (filters?: ColisFilters) => {
+    const requestId = ++requestIdRef.current;
     try {
       setLoading(true);
       setError(null);
 
-      const data = await getColis(filters);
-      setColis(data);
+      const data = await getColis(direction ? { ...filters, direction } : filters);
+      if (requestId === requestIdRef.current) setColis(data);
 
       return data;
     } catch (err: any) {
@@ -44,9 +52,9 @@ export const useColis = () => {
 
       throw err;
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
-  }, []);
+  }, [direction]);
 
   const addColis = useCallback(async (data: CreateColisInput) => {
     try {
@@ -194,7 +202,10 @@ export const useColis = () => {
     }
   }, []);
 
+  // Load on mount, and again whenever the route changes (clear first so the
+  // other route's colis are never shown in between)
   useEffect(() => {
+    setColis([]);
     fetchColis().catch(() => {
       // Error is already stored in the hook state.
     });

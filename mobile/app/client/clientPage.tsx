@@ -22,6 +22,7 @@ import {
 } from 'lucide-react-native';
 import type { Colis } from '../../types/colis.types';
 import { Client, ClientsPageProps } from '../../types/clients.types';
+export type { Client, ClientsPageProps };
 import { useClients } from '../../hooks/useClients';
 import { useColis } from '../../hooks/useColis';
 import ClientDetailModal from './updateClient';

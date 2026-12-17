@@ -92,7 +92,7 @@ export default function ColisPage({
     modifyColis,
     modifyColisStatusBulk,
     removeColis,
-  } = useColis();
+  } = useColis(direction);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | ColisStatus>('all');

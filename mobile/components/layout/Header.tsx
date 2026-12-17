@@ -8,7 +8,7 @@ import {
   StatusBar,
   Image,
 } from 'react-native';
-import { Bell, MapPin, FileText } from 'lucide-react-native';
+import { MapPin, FileText } from 'lucide-react-native';
 
 export interface HeaderProps {
   direction?: 'MA_TO_FR' | 'FR_TO_MA';
@@ -54,18 +54,13 @@ export const Header: React.FC<HeaderProps> = ({
               {title}
             </Text>
 
-            {/* Location row */}
-            <TouchableOpacity
-              activeOpacity={onLocationPress ? 0.7 : 1}
-              onPress={onLocationPress}
-              disabled={!onLocationPress}
-              style={styles.locationRow}
-            >
+            {/* Active route (Maroc ➔ France / France ➔ Maroc) */}
+            <View style={styles.locationRow}>
               <MapPin size={13} color="#93c5fd" strokeWidth={2.4} style={styles.pinIcon} />
-              <Text style={styles.subtitleText} className="text-blue-100 text-xs font-medium" numberOfLines={1}>
+              <Text style={styles.subtitleText} numberOfLines={1}>
                 {displayLocation}
               </Text>
-            </TouchableOpacity>
+            </View>
           </View>
         </View>
 
@@ -83,32 +78,6 @@ export const Header: React.FC<HeaderProps> = ({
             </TouchableOpacity>
           ) : null}
 
-          {onLocationPress ? (
-            <TouchableOpacity
-              onPress={onLocationPress}
-              activeOpacity={0.7}
-              style={styles.actionButton}
-              accessibilityLabel="Afficher les localisations"
-              accessibilityRole="button"
-            >
-              <MapPin size={18} color="#FFFFFF" strokeWidth={2.2} />
-            </TouchableOpacity>
-          ) : null}
-
-          {/* Right: Notifications Bell with Badge */}
-          <TouchableOpacity
-            onPress={onNotificationPress}
-            activeOpacity={0.7}
-            style={styles.notificationButton}
-            className="w-10 h-10 items-center justify-center rounded-full relative"
-            accessibilityLabel="Notifications"
-            accessibilityRole="button"
-          >
-            <Bell size={22} color="#FFFFFF" strokeWidth={2.2} />
-            {unreadNotifications ? (
-              <View style={styles.notificationDot} className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-rose-400 rounded-full border border-blue-700" />
-            ) : null}
-          </TouchableOpacity>
         </View>
       </View>
     </View>

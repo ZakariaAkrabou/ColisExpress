@@ -161,12 +161,20 @@ export default function CreateColis({
       Alert.alert('Expéditeur obligatoire', 'Veuillez saisir le nom de l\'expéditeur pour continuer.');
       return;
     }
+    if (!senderPhone.trim()) {
+      Alert.alert('Téléphone obligatoire', 'Veuillez saisir le téléphone de l\'expéditeur pour continuer.');
+      return;
+    }
     setCurrentStep(2);
   };
 
   const handleNextStep2 = () => {
     if (!receiverName.trim()) {
       Alert.alert('Destinataire obligatoire', 'Veuillez saisir le nom du destinataire pour continuer.');
+      return;
+    }
+    if (!receiverPhone.trim()) {
+      Alert.alert('Téléphone obligatoire', 'Veuillez saisir le téléphone du destinataire pour continuer.');
       return;
     }
     setCurrentStep(3);
@@ -179,6 +187,12 @@ export default function CreateColis({
       Alert.alert('Champs obligatoires', 'Veuillez renseigner la ville de départ, la destination, le poids et le prix.');
       return;
     }
+    const parsedWeight = parseFloat(weight.replace(',', '.'));
+    const parsedPrice = parseFloat(price.replace(',', '.'));
+    if (!(parsedWeight > 0) || !(parsedPrice >= 0) || Number.isNaN(parsedPrice)) {
+      Alert.alert('Valeurs invalides', 'Le poids et le prix doivent être des nombres valides.');
+      return;
+    }
 
     const parsedQty = parseInt(quantity, 10) || 1;
     const initialOrder = 1;
@@ -186,21 +200,21 @@ export default function CreateColis({
     const newColis: Colis = {
       id: `CX-${Math.floor(1000 + Math.random() * 9000)}`,
       senderName: senderName.trim(),
-      senderPhone: senderPhone.trim() || (direction === 'FR_TO_MA' ? '+33 6 12 34 56 78' : '+212 6 61 23 45 67'),
+      senderPhone: senderPhone.trim(),
       receiverName: receiverName.trim(),
-      receiverPhone: receiverPhone.trim() || (direction === 'FR_TO_MA' ? '+212 6 61 23 45 67' : '+33 6 12 34 56 78'),
+      receiverPhone: receiverPhone.trim(),
       fromCity: fromCity.trim(),
       toCity: toCity.trim(),
       quantity: parsedQty,
       orderInCommand: initialOrder,
       ncommand: `${initialOrder}/${parsedQty}`,
-      weight: parseFloat(weight) || 1,
-      price: parseFloat(price) || 10,
+      weight: parsedWeight,
+      price: parsedPrice,
       isPaid: isPaid,
       isADomicile: isADomicile,
       status: 'pending',
       date: new Date().toLocaleDateString('fr-FR'),
-      description: description.trim() || 'Aucune description fournie',
+      description: description.trim(),
       image: image || undefined,
       direction,
     };
