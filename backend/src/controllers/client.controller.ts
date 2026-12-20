@@ -141,6 +141,24 @@ export class ClientController {
   }
 
   /**
+   * DELETE /clients/cleanup/country-code
+   * Delete clients whose phone starts with country code 212 or 33
+   */
+  static async deleteClientsWithCountryCode(_req: Request, res: Response): Promise<void> {
+    try {
+      const deletedCount = await ClientService.deleteClientsWithCountryCode();
+
+      res.status(200).json({
+        message: `${deletedCount} client(s) with country code 212/33 deleted successfully`,
+        deletedCount,
+      });
+    } catch (error: any) {
+      console.error('Delete Clients With Country Code Error:', error);
+      res.status(500).json({ message: 'Internal server error' });
+    }
+  }
+
+  /**
    * DELETE /clients/:id
    * Delete a client by ID
    */

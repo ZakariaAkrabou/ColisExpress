@@ -1,27 +1,10 @@
+//upload.ts
 import multer from 'multer';
-import path from 'path';
-import fs from 'fs';
-
-const uploadDir = path.join(process.cwd(), 'uploads');
-
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
-
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    cb(null, uploadDir);
-  },
-  filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname);
-    cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);
-  },
-});
-
+import { cloudinary } from '../config/cloudinary';
 
 export const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 },
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB max
   fileFilter: (_req, file, cb) => {
     if (file.mimetype.startsWith('image/')) {
       cb(null, true);
@@ -30,3 +13,29 @@ export const upload = multer({
     }
   },
 });
+
+export const uploadImageBufferToCloudinary = (
+  buffer: Buffer
+): Promise<string> => {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: 'casmoh/colis',
+        resource_type: 'image',
+      },
+      (error, result) => {
+        if (error || !result?.secure_url) {
+          reject(
+            new Error(
+              error?.message || 'Failed to upload image to Cloudinary'
+            )
+          );
+          return;
+        }
+        resolve(result.secure_url);
+      }
+    );
+
+    stream.end(buffer);
+  });
+};

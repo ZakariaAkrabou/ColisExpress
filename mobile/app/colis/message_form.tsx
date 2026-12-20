@@ -18,6 +18,7 @@ import {
   CheckCircle2,
   XCircle,
   RefreshCw,
+  Check,
 } from 'lucide-react-native';
 import { api } from '../../services/api';
 
@@ -43,10 +44,20 @@ interface WhatsAppSendResultItem {
   error?: string;
 }
 
+interface InvalidColisItem {
+  colisId: string;
+  receiverName: string;
+  receiverPhone: string;
+  ncommand: string;
+  direction?: 'FR_TO_MA' | 'MA_TO_FR';
+  reason: string;
+}
+
 interface PreviewResponse {
   totalColis: number;
   uniqueRecipientsCount: number;
   invalidPhonesCount: number;
+  invalidColis?: InvalidColisItem[];
   recipients: WhatsAppRecipientPreview[];
 }
 
@@ -72,6 +83,7 @@ export default function MessageForm({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
+  const [selectedPhones, setSelectedPhones] = useState<string[]>([]);
   const [sendResult, setSendResult] = useState<SendBulkResponse | null>(null);
 
   const fetchPreview = useCallback(async () => {
@@ -85,6 +97,10 @@ export default function MessageForm({
       });
 
       setPreview(response.data);
+      // Select all receivers for the current direction (trajet type) by default
+      setSelectedPhones(
+        (response.data.recipients || []).map((r) => r.normalizedPhone)
+      );
     } catch (err: any) {
       const msg =
         err?.response?.data?.message ||
@@ -102,18 +118,43 @@ export default function MessageForm({
     } else {
       setSendResult(null);
       setError(null);
+      setSelectedPhones([]);
     }
   }, [visible, fetchPreview]);
 
+  const recipients = preview?.recipients ?? [];
+  const invalidColis = preview?.invalidColis ?? [];
+  const selectedRecipients = recipients.filter((r) =>
+    selectedPhones.includes(r.normalizedPhone)
+  );
+  const allSelected =
+    recipients.length > 0 && selectedPhones.length === recipients.length;
+
+  const toggleRecipient = (normalizedPhone: string) => {
+    setSelectedPhones((prev) =>
+      prev.includes(normalizedPhone)
+        ? prev.filter((p) => p !== normalizedPhone)
+        : [...prev, normalizedPhone]
+    );
+  };
+
+  const toggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedPhones([]);
+    } else {
+      setSelectedPhones(recipients.map((r) => r.normalizedPhone));
+    }
+  };
+
   const handleSendAll = async () => {
-    if (!preview || preview.recipients.length === 0 || sending) return;
+    if (selectedRecipients.length === 0 || sending) return;
 
     try {
       setSending(true);
       setError(null);
 
       const response = await api.post<SendBulkResponse>('/whatsapp/send-bulk', {
-        recipients: preview.recipients,
+        recipients: selectedRecipients,
       });
 
       setSendResult(response.data);
@@ -132,8 +173,6 @@ export default function MessageForm({
       setSending(false);
     }
   };
-
-  const recipients = preview?.recipients ?? [];
 
   return (
     <Modal
@@ -257,7 +296,7 @@ export default function MessageForm({
                 );
               })}
             </ScrollView>
-          ) : recipients.length === 0 ? (
+          ) : recipients.length === 0 && invalidColis.length === 0 ? (
             <View style={styles.centerBox}>
               <MessageCircle size={36} color="#cbd5e1" />
               <Text style={styles.emptyTitle}>Aucun destinataire valide</Text>
@@ -270,33 +309,98 @@ export default function MessageForm({
               </TouchableOpacity>
             </View>
           ) : (
-            <ScrollView style={styles.listScroll} showsVerticalScrollIndicator={false}>
-              {recipients.map((rec) => (
-                <View key={rec.normalizedPhone} style={styles.recipientCard}>
-                  <View style={styles.recipientHeader}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.recipientName}>{rec.receiverName}</Text>
-                      <Text style={styles.recipientPhone}>
-                        {rec.displayPhone} (+{rec.normalizedPhone})
-                      </Text>
-                    </View>
-                    <View style={styles.commandBadge}>
-                      <Text style={styles.commandBadgeText}>
-                        {rec.ncommands.join(', ')}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <Text style={styles.routeMeta}>
-                    {rec.fromCity} ➔ {rec.toCity} • {rec.statusSummary}
+            <>
+              <View style={styles.selectionBar}>
+                <Text style={styles.selectionCountText}>
+                  {selectedRecipients.length} / {recipients.length} sélectionné(s)
+                </Text>
+                <TouchableOpacity onPress={toggleSelectAll} activeOpacity={0.75}>
+                  <Text style={styles.selectAllText}>
+                    {allSelected ? 'Tout désélectionner' : 'Tout sélectionner'}
                   </Text>
+                </TouchableOpacity>
+              </View>
 
-                  <View style={styles.previewBox}>
-                    <Text style={styles.previewText}>{rec.previewMessage}</Text>
+              <ScrollView style={styles.listScroll} showsVerticalScrollIndicator={false}>
+                {recipients.map((rec) => {
+                  const isSelected = selectedPhones.includes(rec.normalizedPhone);
+                  return (
+                    <TouchableOpacity
+                      key={rec.normalizedPhone}
+                      style={[
+                        styles.recipientCard,
+                        isSelected && styles.recipientCardSelected,
+                      ]}
+                      onPress={() => toggleRecipient(rec.normalizedPhone)}
+                      activeOpacity={0.85}
+                    >
+                      <View style={styles.recipientHeader}>
+                        <View
+                          style={[
+                            styles.checkbox,
+                            isSelected && styles.checkboxSelected,
+                          ]}
+                        >
+                          {isSelected && (
+                            <Check size={12} color="#FFFFFF" strokeWidth={3} />
+                          )}
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.recipientName}>{rec.receiverName}</Text>
+                          <Text style={styles.recipientPhone}>
+                            {rec.displayPhone} (+{rec.normalizedPhone})
+                          </Text>
+                        </View>
+                        <View style={styles.commandBadge}>
+                          <Text style={styles.commandBadgeText}>
+                            {rec.ncommands.join(', ')}
+                          </Text>
+                        </View>
+                      </View>
+
+                      <Text style={styles.routeMeta}>
+                        {rec.fromCity} ➔ {rec.toCity} • {rec.statusSummary}
+                      </Text>
+
+                      <View style={styles.previewBox}>
+                        <Text style={styles.previewText}>{rec.previewMessage}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+
+                {invalidColis.length > 0 && (
+                  <View style={styles.invalidSection}>
+                    <View style={styles.invalidSectionHeader}>
+                      <AlertTriangle size={14} color="#b91c1c" />
+                      <Text style={styles.invalidSectionTitle}>
+                        Numéros invalides ({invalidColis.length})
+                      </Text>
+                    </View>
+                    {invalidColis.map((item) => (
+                      <View key={item.colisId} style={styles.invalidCard}>
+                        <View style={styles.recipientHeader}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.recipientName}>
+                              {item.receiverName || 'Client inconnu'}
+                            </Text>
+                            <Text style={styles.recipientPhone}>
+                              {item.receiverPhone || '—'}
+                            </Text>
+                          </View>
+                          <View style={styles.invalidCommandBadge}>
+                            <Text style={styles.invalidCommandBadgeText}>
+                              {item.ncommand}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text style={styles.invalidReasonText}>{item.reason}</Text>
+                      </View>
+                    ))}
                   </View>
-                </View>
-              ))}
-            </ScrollView>
+                )}
+              </ScrollView>
+            </>
           )}
 
           {/* Footer Actions */}
@@ -315,11 +419,11 @@ export default function MessageForm({
               <TouchableOpacity
                 style={[
                   styles.sendBtn,
-                  (loadingPreview || sending || recipients.length === 0) && {
+                  (loadingPreview || sending || selectedRecipients.length === 0) && {
                     opacity: 0.55,
                   },
                 ]}
-                disabled={loadingPreview || sending || recipients.length === 0}
+                disabled={loadingPreview || sending || selectedRecipients.length === 0}
                 onPress={handleSendAll}
                 activeOpacity={0.85}
               >
@@ -332,7 +436,7 @@ export default function MessageForm({
                   <>
                     <Send size={15} color="#FFFFFF" strokeWidth={2.4} />
                     <Text style={styles.sendBtnText}>
-                      Envoyer ({recipients.length})
+                      Envoyer ({selectedRecipients.length})
                     </Text>
                   </>
                 )}
@@ -474,8 +578,26 @@ const styles = StyleSheet.create({
     color: '#1d4ed8',
   },
   listScroll: {
-    maxHeight: 380,
+    maxHeight: 350,
     marginTop: 6,
+  },
+  selectionBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+    paddingHorizontal: 2,
+    marginTop: 2,
+  },
+  selectionCountText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  selectAllText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1d4ed8',
   },
   recipientCard: {
     backgroundColor: '#f8fafc',
@@ -484,6 +606,25 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 12,
     marginBottom: 10,
+  },
+  recipientCardSelected: {
+    borderColor: '#86efac',
+    backgroundColor: '#f0fdf4',
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: '#cbd5e1',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 2,
+  },
+  checkboxSelected: {
+    borderColor: '#16a34a',
+    backgroundColor: '#16a34a',
   },
   resultSentCard: {
     backgroundColor: '#f0fdf4',
@@ -566,6 +707,48 @@ const styles = StyleSheet.create({
     color: '#b91c1c',
     marginTop: 6,
     fontWeight: '500',
+  },
+  invalidSection: {
+    marginTop: 8,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#fee2e2',
+  },
+  invalidSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 8,
+  },
+  invalidSectionTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#b91c1c',
+  },
+  invalidCard: {
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 8,
+  },
+  invalidCommandBadge: {
+    backgroundColor: '#fee2e2',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  invalidCommandBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#b91c1c',
+  },
+  invalidReasonText: {
+    fontSize: 11.5,
+    color: '#b91c1c',
+    fontWeight: '600',
+    marginTop: 6,
   },
   footer: {
     flexDirection: 'row',
