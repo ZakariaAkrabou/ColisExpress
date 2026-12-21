@@ -376,20 +376,12 @@ export default function SettingsPage({
     }
   };
 
+  // Every backup starts with Google's account chooser, so the user picks the
+  // Drive account to save to; the backup runs only once an account is chosen.
   const handleGoogleDriveBackup = async () => {
     if (driveAction) return;
-    if (!isDriveConnected) {
-      const ok = await connectGoogleDrive(false);
-      if (ok) await runDriveBackup();
-      return;
-    }
-    await runDriveBackup();
-  };
-
-  const handleChangeGoogleAccount = async () => {
-    if (driveAction) return;
-    const ok = await connectGoogleDrive(true);
-    if (ok) Alert.alert('Google Drive connecté', 'Votre compte Google Drive est connecté.');
+    const ok = await connectGoogleDrive(isDriveConnected === true);
+    if (ok) await runDriveBackup();
   };
 
   /* ------------------------------ Import ------------------------------ */
@@ -700,16 +692,6 @@ export default function SettingsPage({
                     : 'Sauvegarder sur Google Drive'}
                 </Text>
               </TouchableOpacity>
-
-              {isDriveConnected ? (
-                <TouchableOpacity
-                  onPress={handleChangeGoogleAccount}
-                  disabled={isDriveBusy}
-                  style={styles.linkButton}
-                >
-                  <Text style={styles.linkButtonText}>Changer de compte Google</Text>
-                </TouchableOpacity>
-              ) : null}
             </View>
 
             {/* ---------- Data ---------- */}
@@ -1051,18 +1033,6 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700',
-  },
-  linkButton: {
-    alignSelf: 'center',
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    marginTop: -4,
-    marginBottom: 10,
-  },
-  linkButtonText: {
-    color: C.primary,
-    fontSize: 12.5,
-    fontWeight: '600',
   },
 
   /* Version */
