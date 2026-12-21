@@ -36,6 +36,7 @@ import {
   Phone,
   Scale,
   Trash2,
+  MessageCircle,
 } from 'lucide-react-native';
 import { Colis } from './create-colis';
 import { getColisImage } from '../../services/colisServece';
@@ -58,6 +59,7 @@ export interface ViewColisProps {
   onDelete?: (colis: Colis) => void;
   onStatusChange?: (colisId: string, newStatus: Colis['status']) => void;
   onOpenDocs?: (city?: string) => void;
+  onMessage?: (colis: Colis) => void;
 }
 
 const DEFAULT_IMAGE = 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?w=500';
@@ -70,6 +72,7 @@ export default function ViewColis({
   onDelete,
   onStatusChange,
   onOpenDocs,
+  onMessage,
 }: ViewColisProps) {
   const [isPrinting, setIsPrinting] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
@@ -443,6 +446,23 @@ export default function ViewColis({
                     <FileText size={15} color="#475569" style={{ marginRight: 6 }} />
                     <Text style={styles.openDocsBtnText}>
                       Ouvrir les documents ({colis.fromCity})
+                    </Text>
+                  </TouchableOpacity>
+                )}
+
+                {/* Bulk WhatsApp Message by Direction */}
+                {onMessage && (
+                  <TouchableOpacity
+                    style={[styles.openDocsBtn, { backgroundColor: '#dcfce7', borderColor: '#86efac', marginTop: 8 }]}
+                    onPress={() => {
+                      onClose();
+                      onMessage(colis);
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <MessageCircle size={15} color="#15803d" style={{ marginRight: 6 }} />
+                    <Text style={[styles.openDocsBtnText, { color: '#15803d' }]}>
+                      Message WhatsApp (Tous - {colis.direction === 'MA_TO_FR' ? 'Maroc ➔ France' : 'France ➔ Maroc'})
                     </Text>
                   </TouchableOpacity>
                 )}

@@ -2,6 +2,7 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import { ColisService } from '../services/colis.service';
+import { uploadImageBufferToCloudinary } from '../middlewares/upload';
 import { subscribeToColis } from '../services/colisEvents';
 
 export class ColisController {
@@ -31,10 +32,10 @@ export class ColisController {
         direction,
       } = body;
 
-const image = req.file
-  ? `/uploads/${req.file.filename}`
-  : req.body.image;
-        
+      const image = req.file
+        ? await uploadImageBufferToCloudinary(req.file.buffer)
+        : req.body.image;
+
       if (!senderName || !senderPhone || !receiverName || !receiverPhone || !fromCity || !toCity || weight === undefined || price === undefined) {
         res.status(400).json({
           message: 'Sender name, sender phone, receiver name, receiver phone, departure city, destination city, weight, and price are required',
@@ -156,11 +157,14 @@ const image = req.file
         return;
       }
 
+      const uploadedImageUrl = req.file
+        ? await uploadImageBufferToCloudinary(req.file.buffer)
+        : undefined;
+
       const updatePayload = {
         ...(req.body ?? {}),
-        ...(req.file ? { image: `/uploads/${req.file.filename}` } : {}),
+        ...(uploadedImageUrl ? { image: uploadedImageUrl } : {}),
       };
-
       const colis = await ColisService.updateColis(id as string, updatePayload);
 
       res.status(200).json({

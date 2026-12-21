@@ -298,9 +298,9 @@ export default function ColisPage({
           <TouchableOpacity
             style={[
               styles.messageBulkButton,
-              filteredColis.length === 0 && { opacity: 0.5 },
+              directionColis.length === 0 && { opacity: 0.5 },
             ]}
-            disabled={filteredColis.length === 0}
+            disabled={directionColis.length === 0}
             onPress={() => setShowMessageModal(true)}
             activeOpacity={0.85}
           >
@@ -639,6 +639,7 @@ export default function ColisPage({
         onStatusChange={handleStatusQuickChange}
         onDelete={handleDeleteColis}
         onOpenDocs={onNavigateToDocs}
+        onMessage={() => setShowMessageModal(true)}
       />
 
       <UpdateColis

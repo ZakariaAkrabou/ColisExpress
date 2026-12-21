@@ -114,6 +114,18 @@ export class ClientService {
   }
 
   /**
+   * Delete clients whose phone number starts with a country code like 212 or 33
+   * (e.g. +212, 00212, 212, +33, 0033, 33)
+   */
+  static async deleteClientsWithCountryCode(): Promise<number> {
+    const result = await Client.deleteMany({
+      phone: { $regex: /^\s*(\+|00)?(212|33)/ },
+    });
+
+    return result.deletedCount || 0;
+  }
+
+  /**
    * Delete a client by ID
    */
   static async deleteClient(id: string): Promise<IClient> {

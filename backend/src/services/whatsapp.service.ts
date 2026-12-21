@@ -25,10 +25,20 @@ export interface WhatsAppSendResultItem {
   error?: string;
 }
 
+export interface InvalidColisItem {
+  colisId: string;
+  receiverName: string;
+  receiverPhone: string;
+  ncommand: string;
+  direction?: 'FR_TO_MA' | 'MA_TO_FR';
+  reason: string;
+}
+
 export interface BulkPreviewResponse {
   totalColis: number;
   uniqueRecipientsCount: number;
   invalidPhonesCount: number;
+  invalidColis: InvalidColisItem[];
   recipients: WhatsAppRecipientPreview[];
 }
 
@@ -147,42 +157,60 @@ export class WhatsappService {
     };
   }
 
+  static normalizePhoneWithReason(
+    rawPhone: string,
+    direction?: 'FR_TO_MA' | 'MA_TO_FR'
+  ): { normalizedPhone: string | null; reason?: string } {
+    if (!rawPhone || typeof rawPhone !== 'string' || !rawPhone.trim()) {
+      return { normalizedPhone: null, reason: 'Missing receiver phone.' };
+    }
+
+    const cleaned = rawPhone.trim().replace(/[\s.\-()]/g, '');
+    if (!cleaned) {
+      return { normalizedPhone: null, reason: 'Missing receiver phone.' };
+    }
+
+    if (cleaned.startsWith('00')) {
+      const digits = cleaned.slice(2).replace(/\D/g, '');
+      return digits
+        ? { normalizedPhone: digits }
+        : { normalizedPhone: null, reason: 'Invalid phone format.' };
+    }
+
+    if (cleaned.startsWith('+')) {
+      const digits = cleaned.slice(1).replace(/\D/g, '');
+      return digits
+        ? { normalizedPhone: digits }
+        : { normalizedPhone: null, reason: 'Invalid phone format.' };
+    }
+
+    const digitsOnly = cleaned.replace(/\D/g, '');
+    if (!digitsOnly) {
+      return { normalizedPhone: null, reason: 'Invalid phone format.' };
+    }
+
+    if (/^0\d{9}$/.test(digitsOnly)) {
+      if (direction === 'FR_TO_MA') {
+        return { normalizedPhone: `212${digitsOnly.slice(1)}` };
+      }
+      if (direction === 'MA_TO_FR') {
+        return { normalizedPhone: `33${digitsOnly.slice(1)}` };
+      }
+      const prefix = digitsOnly.slice(0, 2);
+      const countryCode =
+        prefix === '05' || prefix === '06' || prefix === '07' ? '212' : '33';
+      return { normalizedPhone: `${countryCode}${digitsOnly.slice(1)}` };
+    }
+
+    return { normalizedPhone: digitsOnly };
+  }
+
   static normalizePhone(
     rawPhone: string,
     direction?: 'FR_TO_MA' | 'MA_TO_FR'
   ): string | null {
-    if (!rawPhone || typeof rawPhone !== 'string') {
-      return null;
-    }
-
-    let cleaned = rawPhone.trim().replace(/[\s.\-()]/g, '');
-    if (!cleaned) {
-      return null;
-    }
-
-    if (cleaned.startsWith('00')) {
-      cleaned = `+${cleaned.slice(2)}`;
-    }
-
-    if (cleaned.startsWith('+')) {
-      const digits = cleaned.slice(1);
-      return /^\d{10,15}$/.test(digits) ? digits : null;
-    }
-
-    if (/^0\d{9}$/.test(cleaned)) {
-      if (direction === 'FR_TO_MA') {
-        return `212${cleaned.slice(1)}`;
-      }
-      if (direction === 'MA_TO_FR') {
-        return `33${cleaned.slice(1)}`;
-      }
-      const prefix = cleaned.slice(0, 2);
-      const countryCode =
-        prefix === '05' || prefix === '06' || prefix === '07' ? '212' : '33';
-      return `${countryCode}${cleaned.slice(1)}`;
-    }
-
-    return null;
+    return WhatsappService.normalizePhoneWithReason(rawPhone, direction)
+      .normalizedPhone;
   }
 
   static isOptOutMessage(body?: string): boolean {
@@ -235,27 +263,22 @@ export class WhatsappService {
       }
     >();
 
-    let invalidPhonesCount = 0;
+    const invalidColis: InvalidColisItem[] = [];
 
     for (const colis of colisList) {
-      const normalizedPhone = WhatsappService.normalizePhone(
+      const colisId = String(colis._id);
+      const ncommand = colis.ncommand || colisId;
+      const { normalizedPhone } = WhatsappService.normalizePhoneWithReason(
         colis.receiverPhone,
         colis.direction
       );
 
-      if (!normalizedPhone) {
-        invalidPhonesCount += 1;
+      if (normalizedPhone && WhatsappService.isOptedOut(normalizedPhone)) {
         continue;
       }
 
-      if (WhatsappService.isOptedOut(normalizedPhone)) {
-        continue;
-      }
-
-      const existing = grouped.get(normalizedPhone);
-      const colisId = String(colis._id);
-      // Send the No colis: it's the number the customer can track on the website
-      const ncommand = colis.noColis || colis.ncommand || colisId;
+      const groupKey = normalizedPhone || `unusable:${colisId}`;
+      const existing = grouped.get(groupKey);
 
       if (existing) {
         existing.colisIds.push(colisId);
@@ -264,9 +287,9 @@ export class WhatsappService {
         if (colis.fromCity) existing.fromCities.push(colis.fromCity);
         if (colis.toCity) existing.toCities.push(colis.toCity);
       } else {
-        grouped.set(normalizedPhone, {
-          normalizedPhone,
-          displayPhone: colis.receiverPhone,
+        grouped.set(groupKey, {
+          normalizedPhone: normalizedPhone || '',
+          displayPhone: colis.receiverPhone || '',
           receiverName: colis.receiverName,
           colisIds: [colisId],
           ncommands: [ncommand],
@@ -308,7 +331,8 @@ export class WhatsappService {
     return {
       totalColis: colisList.length,
       uniqueRecipientsCount: recipients.length,
-      invalidPhonesCount,
+      invalidPhonesCount: invalidColis.length,
+      invalidColis,
       recipients,
     };
   }
@@ -328,9 +352,11 @@ export class WhatsappService {
       }
 
       const recipient = recipients[i];
-      const digitsOnly = (recipient.normalizedPhone || '').replace(/^\+/, '');
+      const digitsOnly = (recipient.normalizedPhone || '')
+        .replace(/^\+/, '')
+        .replace(/\D/g, '');
 
-      if (!/^\d{10,15}$/.test(digitsOnly)) {
+      if (!digitsOnly) {
         failedCount += 1;
         results.push({
           phone: recipient.displayPhone || recipient.normalizedPhone || '',
@@ -338,7 +364,7 @@ export class WhatsappService {
           ncommands: recipient.ncommands || [],
           previewMessage: recipient.previewMessage || '',
           status: 'failed',
-          error: 'Invalid recipient phone number',
+          error: 'Missing or unusable receiver phone number.',
         });
         continue;
       }
