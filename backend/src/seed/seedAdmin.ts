@@ -11,7 +11,14 @@ const seedAdmin = async () => {
 
     await mongoose.connect(mongoURL);
 
-    const adminEmail = 'admin@colisexpress.com';
+    // Production: set ADMIN_EMAIL and ADMIN_PASSWORD in .env before running the seed
+    const isProduction = process.env.NODE_ENV === 'production';
+    const adminEmail = (process.env.ADMIN_EMAIL || 'admin@colisexpress.com').trim().toLowerCase();
+    const adminPassword = process.env.ADMIN_PASSWORD || 'AdminPassword123!';
+    if (isProduction && (!process.env.ADMIN_EMAIL || !process.env.ADMIN_PASSWORD)) {
+      throw new Error('Set ADMIN_EMAIL and ADMIN_PASSWORD in .env to create the admin in production');
+    }
+
     const adminExists = await User.findOne({ email: adminEmail });
     
     if (adminExists) {
@@ -22,13 +29,13 @@ const seedAdmin = async () => {
     await User.create({
       name: 'Super Admin',
       email: adminEmail,
-      password: 'AdminPassword123!',
+      password: adminPassword,
       role: 'admin'
     });
 
     console.log('Admin account created successfully.');
     console.log(`Email: ${adminEmail}`);
-    console.log(`Password: AdminPassword123!`);
+    if (!isProduction) console.log(`Password: ${adminPassword}`);
     process.exit(0);
   } catch (err) {
     console.error('Error seeding admin:', err);

@@ -31,9 +31,7 @@ const env = {
 
 if (!env.DATABASE_URL) throw new Error("DATABASE_URL is required");
 
-if (!env.JWT_ACCESS_SECRET || !env.JWT_REFRESH_SECRET) {
-  throw new Error("JWT secrets are required");
-  
-}
+// Auth uses JWT_SECRET (checked in server.ts for production); the
+// access/refresh secrets above are not used yet, so they are not required.
 
 export default env;

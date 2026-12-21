@@ -1,4 +1,4 @@
-import 'dotenv/config'; // must be first: loads .env before any module reads process.env
+import 'dotenv/config';
 import http from 'http';
 import createApp from './app';
 import {connectDB} from './config/database';
@@ -9,7 +9,13 @@ const MONGO_URL = process.env.DATABASE_URL || '';
 const NODE_ENV = process.env.NODE_ENV || 'development';
 
 if (!MONGO_URL) {
-  console.error('MONGO_URL is not defined in environment. Exiting.');
+  console.error('DATABASE_URL is not defined in environment. Exiting.');
+  process.exit(1);
+}
+
+
+if (NODE_ENV === 'production' && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) {
+  console.error('JWT_SECRET must be set (at least 32 characters) in production. Exiting.');
   process.exit(1);
 }
 
@@ -20,7 +26,7 @@ const start = async () => {
   try {
     await connectDB(MONGO_URL);
 
-    // Give a "No colis" to colis created before that field existed
+   
     const filled = await ensureColisNumbers();
     if (filled > 0) console.info(`Assigned a No colis to ${filled} existing colis.`);
 
