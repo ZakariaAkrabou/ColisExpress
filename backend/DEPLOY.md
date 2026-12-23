@@ -56,8 +56,6 @@ NODE_ENV=production
 DATABASE_URL=<Atlas string from step 1>
 JWT_SECRET=<64+ random characters>
 CORS_ORIGINS=https://your-website-domain
-ADMIN_EMAIL=<client admin email>
-ADMIN_PASSWORD=<strong password>
 GOOGLE_CLIENT_ID=...
 GOOGLE_CLIENT_SECRET=...
 GOOGLE_REDIRECT_URI=https://<your-app>.up.railway.app/api/backup/google/callback
@@ -88,14 +86,9 @@ You get `https://<your-app>.up.railway.app`.
 
 ---
 
-## 6. Create the admin account
-Skip this if you imported your existing data (the admin already exists).
-
-On your PC, in `backend/`, run the seed once against Atlas (PowerShell):
-```
-$env:NODE_ENV="production"; $env:DATABASE_URL="<Atlas string>"; $env:ADMIN_EMAIL="<email>"; $env:ADMIN_PASSWORD="<password>"; npm run build; npm run seed:admin
-```
-Then you can delete `ADMIN_PASSWORD` from the Railway variables.
+## 6. Admin account
+The admin account is already in the database (it comes with the imported data).
+The project no longer has a script to create one.
 
 ---
 
