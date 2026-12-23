@@ -2,9 +2,6 @@ import React from 'react';
 import {
   Scale,
   Package,
-  Banknote,
-  CheckCircle2,
-  FileText,
   Home,
   Building2,
 } from 'lucide-react';
@@ -79,8 +76,8 @@ export const ParcelInformation: React.FC<ParcelInformationProps> = ({
         </div>
       </div>
 
-      {/* Metrics Row: Weight, Quantity, Price, Payment */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mb-5">
+      {/* Metrics Row: Weight, Quantity */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4">
         <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs">
           <div className="flex items-center gap-2 text-slate-400 text-xs font-bold uppercase tracking-wider mb-1">
             <Scale className="w-4 h-4 text-[#001B5E]" />
@@ -99,44 +96,6 @@ export const ParcelInformation: React.FC<ParcelInformationProps> = ({
           </p>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs">
-          <div className="flex items-center gap-2 text-slate-400 text-xs font-bold uppercase tracking-wider mb-1">
-            <Banknote className="w-4 h-4 text-[#D90429]" />
-            <span>{t.priceLabel}</span>
-          </div>
-          <p className="font-extrabold text-xl text-[#001B5E]">
-            {parcel.price} {isFrToMa ? '€' : 'MAD'}
-          </p>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex flex-col justify-between">
-          <div className="flex items-center gap-2 text-slate-400 text-xs font-bold uppercase tracking-wider mb-1">
-            <CheckCircle2 className="w-4 h-4 text-[#007A3D]" />
-            <span>{t.paymentLabel}</span>
-          </div>
-          <div>
-            {parcel.isPaid ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#007A3D]/12 text-[#007A3D] border border-[#007A3D]/25">
-                ● {t.paidYes}
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#D90429]/12 text-[#D90429] border border-[#D90429]/25">
-                ● {t.paidNo}
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Package Description Box */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-[#F4F6FA] border border-slate-200/80">
-        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#001B5E] mb-1.5">
-          <FileText className="w-4 h-4 text-[#D90429]" />
-          <span>{t.descriptionLabel}</span>
-        </div>
-        <p className="text-sm text-slate-700 font-medium leading-relaxed">
-          {parcel.description || '—'}
-        </p>
       </div>
     </div>
   );

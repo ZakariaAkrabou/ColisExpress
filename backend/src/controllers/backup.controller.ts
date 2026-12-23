@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import { AuthRequest } from '../middlewares/auth.middleware';
-import { BackupService } from '../services/backup.service';
+import { BackupService, InvalidBackupError } from '../services/backup.service';
 
 // Only app deep links may be used as OAuth return targets (no open redirect to websites)
 const isAllowedAppReturnUrl = (url: string): boolean =>
@@ -33,7 +33,12 @@ export class BackupController {
 
     static async googleCallback(req: Request, res: Response): Promise<void> {
         const { code, state } = req.query;
-        const { userId, returnUrl } = BackupService.parseState(typeof state === 'string' ? state : '');
+        const parsed = BackupService.parseState(typeof state === 'string' ? state : '');
+        if (!parsed) {
+            res.status(400).json({ message: 'Lien de connexion Google invalide ou expiré. Réessayez depuis l’application.' });
+            return;
+        }
+        const { userId, returnUrl } = parsed;
         const safeReturnUrl = returnUrl && isAllowedAppReturnUrl(returnUrl) ? returnUrl : undefined;
 
         try {
@@ -93,9 +98,9 @@ export class BackupController {
     static async restore(req: AuthRequest, res: Response): Promise<void> {
         try {
             const userId = req.user!.id.toString();
-            const { fileId } = req.body;
+            const { fileId } = req.body ?? {};
 
-            if (!fileId) {
+            if (!fileId || typeof fileId !== 'string') {
                 res.status(400).json({ message: 'fileId is required' });
                 return;
             }
@@ -103,6 +108,10 @@ export class BackupController {
             const result = await BackupService.restoreBackup(userId, fileId);
             res.status(200).json(result);
         } catch (error: any) {
+            if (error instanceof InvalidBackupError) {
+                res.status(400).json({ message: error.message });
+                return;
+            }
             res.status(500).json({ message: 'Restore failed', error: error.message });
         }
     }
@@ -132,6 +141,10 @@ export class BackupController {
       
       res.status(200).json(result);
     } catch (error: any) {
+      if (error instanceof InvalidBackupError) {
+        res.status(400).json({ message: error.message });
+        return;
+      }
       res.status(500).json({ message: 'Import failed', error: error.message });
     }
   }

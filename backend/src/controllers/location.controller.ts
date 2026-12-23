@@ -22,9 +22,9 @@ export class LocationController {
 
     static async create(req: Request, res: Response): Promise<void> {
         try {
-            const { name, country } = req.body;
+            const { name, country } = req.body ?? {};
 
-            if (!name || !country) {
+            if (!name || !country || typeof name !== 'string' || !['Maroc', 'France'].includes(country)) {
                 res.status(400).json({ message: 'Name and country are required' });
                 return;
             }
@@ -59,9 +59,9 @@ export class LocationController {
     static async update(req: Request, res: Response): Promise<void> {
         try {
             const id = req.params.id as string;
-            const { name, country } = req.body;
+            const { name, country } = req.body ?? {};
 
-            if (!name || !country) {
+            if (!name || !country || typeof name !== 'string' || !['Maroc', 'France'].includes(country)) {
                 res.status(400).json({ message: 'Name and country are required' });
                 return;
             }

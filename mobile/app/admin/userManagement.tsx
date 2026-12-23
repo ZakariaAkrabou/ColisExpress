@@ -97,8 +97,8 @@ export default function UserManagement({ onBack }: UserManagementProps) {
       return;
     }
 
-    if (password.length < 6) {
-      Alert.alert('Mot de passe trop court', 'Le mot de passe doit comporter au moins 6 caractères.');
+    if (password.trim().length < 8) {
+      Alert.alert('Mot de passe trop court', 'Le mot de passe doit comporter au moins 8 caractères.');
       return;
     }
 

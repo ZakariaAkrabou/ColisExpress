@@ -5,10 +5,15 @@ export class AuthController {
 
   static async login(req: Request, res: Response): Promise<void> {
     try {
-      const { email, password } = req.body;
+      const { email, password } = req.body ?? {};
 
       if (!email || !password) {
         res.status(400).json({ message: 'Email and password are required' });
+        return;
+      }
+      // Plain text only: an object here would be run as a database query
+      if (typeof email !== 'string' || typeof password !== 'string') {
+        res.status(400).json({ message: 'Email and password must be text' });
         return;
       }
       const result = await AuthService.login(email, password);

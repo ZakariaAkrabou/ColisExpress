@@ -13,10 +13,14 @@ const seedAdmin = async () => {
 
     // Production: set ADMIN_EMAIL and ADMIN_PASSWORD in .env before running the seed
     const isProduction = process.env.NODE_ENV === 'production';
-    const adminEmail = (process.env.ADMIN_EMAIL || 'admin@colisexpress.com').trim().toLowerCase();
-    const adminPassword = process.env.ADMIN_PASSWORD || 'AdminPassword123!';
+    const adminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+    const adminPassword = process.env.ADMIN_PASSWORD || '';
     if (isProduction && (!process.env.ADMIN_EMAIL || !process.env.ADMIN_PASSWORD)) {
       throw new Error('Set ADMIN_EMAIL and ADMIN_PASSWORD in .env to create the admin in production');
+    }
+
+    if (isProduction && adminPassword.length < 12) {
+      throw new Error('ADMIN_PASSWORD must be at least 12 characters');
     }
 
     const adminExists = await User.findOne({ email: adminEmail });

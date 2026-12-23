@@ -36,12 +36,9 @@ export interface ParcelRecord {
   fromCity: string;
   toCity: string;
   weight: string;
-  price: string;
   quantity: string;
   direction: Direction;
-  isPaid: boolean;
   isADomicile: boolean;
-  description: string;
 }
 
 export interface ToastMessage {
@@ -51,7 +48,6 @@ export interface ToastMessage {
 }
 
 export interface BackendColis {
-  _id?: string;
   id?: string;
   senderName: string;
   senderPhone: string;
@@ -60,16 +56,12 @@ export interface BackendColis {
   fromCity: string;
   toCity: string;
   weight: number;
-  price: number;
   quantity?: number;
-  ncommand?: string;
   /** Public tracking number ("No colis"), e.g. CM7K4QX9AB */
   noColis?: string;
-  isPaid?: boolean;
   isADomicile?: boolean;
   status: BackendColisStatus | 'pending' | 'in_transit' | 'delivered';
   date?: string;
-  description?: string;
   image?: string;
   direction?: Direction;
 }

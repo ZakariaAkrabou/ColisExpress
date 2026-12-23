@@ -6,7 +6,6 @@ import { ensureColisNumbers } from './models/colis.model';
 
 const PORT = process.env.PORT || '5000';
 const MONGO_URL = process.env.DATABASE_URL || '';
-const NODE_ENV = process.env.NODE_ENV || 'development';
 
 if (!MONGO_URL) {
   console.error('DATABASE_URL is not defined in environment. Exiting.');
@@ -14,8 +13,8 @@ if (!MONGO_URL) {
 }
 
 
-if (NODE_ENV === 'production' && (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32)) {
-  console.error('JWT_SECRET must be set (at least 32 characters) in production. Exiting.');
+if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+  console.error('JWT_SECRET must be set (at least 32 characters). Exiting.');
   process.exit(1);
 }
 

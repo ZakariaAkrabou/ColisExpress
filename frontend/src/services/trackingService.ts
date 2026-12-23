@@ -174,12 +174,9 @@ const mapBackendColisToParcel = (colis: BackendColis): ParcelRecord => {
     fromCity: colis.fromCity,
     toCity: colis.toCity,
     weight: String(colis.weight ?? 0),
-    price: String(colis.price ?? 0),
     quantity: String(colis.quantity ?? 1),
     direction: colis.direction || 'FR_TO_MA',
-    isPaid: colis.isPaid !== false,
     isADomicile: colis.isADomicile !== false,
-    description: colis.description || '',
   };
 };
 

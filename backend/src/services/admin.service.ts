@@ -24,6 +24,7 @@ export class AdminService {
     });
 
     return {
+      _id: newUser.id,
       id: newUser.id,
       name: newUser.name,
       email: newUser.email,
@@ -47,6 +48,7 @@ export class AdminService {
     await user.save();
 
     return {
+      _id: user.id,
       id: user.id,
       name: user.name,
       isActive: user.isActive,

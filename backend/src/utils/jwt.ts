@@ -1,7 +1,7 @@
 import jwt from 'jsonwebtoken';
 
 const JWT_EXPIRES_IN = '1d';
-export const JWT_SECRET: string = process.env.JWT_SECRET || 'your_sercet_fallback_key';
+export const JWT_SECRET: string = process.env.JWT_SECRET || '';
 
 
 const getSecret = (): jwt.Secret => {

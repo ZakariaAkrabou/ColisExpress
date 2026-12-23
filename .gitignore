@@ -12,6 +12,7 @@
 *.keystore
 id_rsa*
 id_ed25519*
+/backend/src/seed/seedAdmin.ts
 
 # Dependencies and generated output
 node_modules/

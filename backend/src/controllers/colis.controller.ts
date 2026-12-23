@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import { ColisService } from '../services/colis.service';
 import { uploadImageBufferToCloudinary } from '../middlewares/upload';
 import { subscribeToColis } from '../services/colisEvents';
+import { toPublicColis } from '../utils/publicColis';
 
 export class ColisController {
   /**
@@ -355,7 +356,7 @@ export class ColisController {
         return;
       }
 
-      res.status(200).json({ message: 'Colis found', colis });
+      res.status(200).json({ message: 'Colis found', colis: toPublicColis(colis) });
     } catch (error: any) {
       console.error('Track Colis Error:', error);
       res.status(500).json({ message: 'Internal server error' });
@@ -389,10 +390,10 @@ export class ColisController {
 
       // Ask the browser to reconnect after 3 s if the connection drops
       res.write('retry: 3000\n\n');
-      send('colis', { colis });
+      send('colis', { colis: toPublicColis(colis) });
 
       const unsubscribe = subscribeToColis(colis.noColis, (event) => {
-        if (event.type === 'updated') send('colis', { colis: event.colis });
+        if (event.type === 'updated') send('colis', { colis: toPublicColis(event.colis) });
         else send('deleted', { noColis: event.noColis });
       });
 

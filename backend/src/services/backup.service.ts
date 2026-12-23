@@ -10,17 +10,92 @@ import mongoose from 'mongoose';
 import fs from 'fs';
 import path from 'path';
 import AdmZip from 'adm-zip';
+import jwt from 'jsonwebtoken';
 import { Readable } from 'stream';
+
+/** Separate from the login token secret, so a state can never be used as a login. */
+const stateSecret = (): string => {
+  if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is not defined in environment');
+  return `${process.env.JWT_SECRET}:google-state`;
+};
+
+const MAX_BACKUP_JSON_BYTES = 100 * 1024 * 1024;
+
+/** The backup file itself is wrong (not a server problem). */
+export class InvalidBackupError extends Error {}
+
+const BACKUP_FIELDS = [
+  'senderName', 'senderPhone', 'receiverName', 'receiverPhone', 'fromCity', 'toCity',
+  'weight', 'price', 'quantity', 'orderInCommand', 'ncommand', 'noColis', 'isPaid',
+  'isADomicile', 'status', 'date', 'description', 'image', 'direction', 'createdAt', 'updatedAt',
+] as const;
+
+/** Reads the JSON inside a backup ZIP without writing its files to disk. */
+const readBackupZip = (zipPath: string): any => {
+  let entry;
+  try {
+    entry = new AdmZip(zipPath).getEntries().find((e) => !e.isDirectory && e.entryName.endsWith('.json'));
+  } catch {
+    throw new InvalidBackupError('The file is not a valid ZIP.');
+  }
+  if (!entry) throw new InvalidBackupError('No JSON file found in the backup ZIP.');
+  if (entry.header.size > MAX_BACKUP_JSON_BYTES) throw new InvalidBackupError('The backup file is too large.');
+  try {
+    return JSON.parse(entry.getData().toString('utf-8'));
+  } catch {
+    throw new InvalidBackupError('The backup file is damaged.');
+  }
+};
+
+/** Checks every colis first, then writes: a bad file changes nothing. */
+const restoreColis = async (data: any): Promise<void> => {
+  const list = data?.colis;
+  if (list === undefined || list === null) return;
+  if (!Array.isArray(list)) throw new InvalidBackupError('The backup file is damaged.');
+
+  const ops: any[] = [];
+  for (const [index, item] of list.entries()) {
+    const label = `Colis ${index + 1}`;
+    if (!item || typeof item !== 'object' || !mongoose.isObjectIdOrHexString(item._id)) {
+      throw new InvalidBackupError(`${label}: invalid id`);
+    }
+
+    // Only known fields, checked with the same rules as a normal colis
+    const present = BACKUP_FIELDS.filter((f) => item[f] !== undefined && item[f] !== null);
+    const doc = new Colis(Object.fromEntries(present.map((f) => [f, item[f]])));
+    try {
+      await doc.validate();
+    } catch (error: any) {
+      throw new InvalidBackupError(`${label}: ${error.message}`);
+    }
+
+    const clean = doc.toObject() as Record<string, any>;
+    const set = Object.fromEntries(present.map((f) => [f, clean[f]]));
+    // Backups made before No colis existed: number new colis, keep the number of existing ones
+    const now = new Date();
+    const setOnInsert = Object.fromEntries(
+      Object.entries({ noColis: clean.noColis, createdAt: now, updatedAt: now }).filter(([f]) => set[f] === undefined)
+    );
+    ops.push({
+      updateOne: {
+        filter: { _id: new mongoose.Types.ObjectId(String(item._id)) },
+        update: { $set: set, ...(Object.keys(setOnInsert).length ? { $setOnInsert: setOnInsert } : {}) },
+        upsert: true,
+      },
+    });
+  }
+
+  // Direct driver call: mongoose would replace the original createdAt (values are already checked above)
+  if (ops.length > 0) await Colis.collection.bulkWrite(ops);
+};
 
 export class BackupService {
 
   static async getAuthUrl(userId: string, returnUrl?: string) {
     const oauth2Client = createOAuthClient();
 
-    // state = "<userId>" or "<userId>.<base64url(returnUrl)>" for the mobile app
-    const state = returnUrl
-      ? `${userId}.${Buffer.from(returnUrl, 'utf8').toString('base64url')}`
-      : userId;
+    // Signed and short-lived, so nobody can link their own Drive to an admin account
+    const state = jwt.sign({ uid: userId, returnUrl }, stateSecret(), { expiresIn: '15m' });
 
     const url = oauth2Client.generateAuthUrl({
       access_type: 'offline',
@@ -32,15 +107,13 @@ export class BackupService {
     return url;
   }
 
-  static parseState(state: string): { userId: string; returnUrl?: string } {
-    const dot = state.indexOf('.');
-    if (dot === -1) return { userId: state };
-    const userId = state.slice(0, dot);
+  /** Reads the state created by getAuthUrl; null when forged or expired. */
+  static parseState(state: string): { userId: string; returnUrl?: string } | null {
     try {
-      const returnUrl = Buffer.from(state.slice(dot + 1), 'base64url').toString('utf8');
-      return { userId, returnUrl };
+      const data = jwt.verify(state, stateSecret(), { algorithms: ['HS256'] }) as { uid?: string; returnUrl?: string };
+      return data.uid ? { userId: data.uid, returnUrl: data.returnUrl } : null;
     } catch {
-      return { userId };
+      return null;
     }
   }
 
@@ -182,7 +255,6 @@ export class BackupService {
 
   static async restoreBackup(userId: string, fileId: string) {
     let zipPath = '';
-    let extractPath = '';
 
     try {
     
@@ -213,57 +285,16 @@ export class BackupService {
       });
 
 
-      const zip = new AdmZip(zipPath);
-      extractPath = path.join(tempDir, `extract_${Date.now()}`);
-      zip.extractAllTo(extractPath, true);
-
-      const files = fs.readdirSync(extractPath);
-      const jsonFile = files.find(f => f.endsWith('.json'));
-      if (!jsonFile) throw new Error('No JSON file found in the backup ZIP.');
-
-      const jsonData = fs.readFileSync(path.join(extractPath, jsonFile), 'utf-8');
-      const data = JSON.parse(jsonData);
-
-     
-      
-      // if (data.users && data.users.length > 0) {
-      //   const ops = data.users.map((u: any) => ({
-      //     updateOne: { filter: { _id: u._id }, update: { $set: u }, upsert: true }
-      //   }));
-      //   await User.bulkWrite(ops);
-      // }
-
-      // if (data.locations && data.locations.length > 0) {
-      //   const ops = data.locations.map((l: any) => ({
-      //     updateOne: { filter: { _id: l._id }, update: { $set: l }, upsert: true }
-      //   }));
-      //   await Location.bulkWrite(ops);
-      // }
-
-      // if (data.clients && data.clients.length > 0) {
-      //   const ops = data.clients.map((c: any) => ({
-      //     updateOne: { filter: { _id: c._id }, update: { $set: c }, upsert: true }
-      //   }));
-      //   await Client.bulkWrite(ops);
-      // }
-
-      if (data.colis && data.colis.length > 0) {
-        const ops = data.colis.map((c: any) => ({
-          updateOne: { filter: { _id: c._id }, update: { $set: c }, upsert: true }
-        }));
-        await Colis.bulkWrite(ops);
-      }
+      await restoreColis(readBackupZip(zipPath));
 
       return { message: 'Backup restored successfully', restoredAt: new Date() };
 
     } catch (error: any) {
+      if (error instanceof InvalidBackupError) throw error;
       throw new Error(`Restore failed: ${error.message}`);
     } finally {
      
       if (zipPath && fs.existsSync(zipPath)) fs.unlinkSync(zipPath);
-      if (extractPath && fs.existsSync(extractPath)) {
-        fs.rmSync(extractPath, { recursive: true, force: true });
-      }
     }
   }
 
@@ -285,60 +316,15 @@ export class BackupService {
   }
 
   static async importFromLocalZip(userId: string, zipPath: string) {
-    let extractPath = '';
     try {
-      
-      const zip = new AdmZip(zipPath);
-      extractPath = path.join(process.cwd(), 'temp', `extract_${Date.now()}`);
-      zip.extractAllTo(extractPath, true);
-
-      
-      const files = fs.readdirSync(extractPath);
-      const jsonFile = files.find(f => f.endsWith('.json'));
-      if (!jsonFile) throw new Error('No JSON file found in the uploaded ZIP.');
-
-     
-      const jsonData = fs.readFileSync(path.join(extractPath, jsonFile), 'utf-8');
-      const data = JSON.parse(jsonData);
-
-   
-      // if (data.users && data.users.length > 0) {
-      //   const ops = data.users.map((u: any) => ({
-      //     updateOne: { filter: { _id: u._id }, update: { $set: u }, upsert: true }
-      //   }));
-      //   await User.bulkWrite(ops);
-      // }
-
-      // if (data.locations && data.locations.length > 0) {
-      //   const ops = data.locations.map((l: any) => ({
-      //     updateOne: { filter: { _id: l._id }, update: { $set: l }, upsert: true }
-      //   }));
-      //   await Location.bulkWrite(ops);
-      // }
-
-      // if (data.clients && data.clients.length > 0) {
-      //   const ops = data.clients.map((c: any) => ({
-      //     updateOne: { filter: { _id: c._id }, update: { $set: c }, upsert: true }
-      //   }));
-      //   await Client.bulkWrite(ops);
-      // }
-
-      if (data.colis && data.colis.length > 0) {
-        const ops = data.colis.map((c: any) => ({
-          updateOne: { filter: { _id: c._id }, update: { $set: c }, upsert: true }
-        }));
-        await Colis.bulkWrite(ops);
-      }
+      await restoreColis(readBackupZip(zipPath));
 
       return { message: 'Data imported successfully from uploaded file' };
 
     } catch (error: any) {
+      if (error instanceof InvalidBackupError) throw error;
       throw new Error(`Import failed: ${error.message}`);
     } finally {
-      
-      if (extractPath && fs.existsSync(extractPath)) {
-        fs.rmSync(extractPath, { recursive: true, force: true });
-      }
       
       if (fs.existsSync(zipPath)) {
         fs.unlinkSync(zipPath);

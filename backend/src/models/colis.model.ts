@@ -27,8 +27,7 @@ export interface IColis extends Document {
   price: number;
   quantity: number;
   orderInCommand: number;
-  ncommand: string; // e.g. "1/2", "2/2"
-  /** Public tracking number ("No colis"), e.g. CM7K4QX9AB. Unique and never renumbered. */
+  ncommand: string; 
   noColis: string;
   isPaid: boolean;
   isADomicile: boolean;
@@ -40,6 +39,9 @@ export interface IColis extends Document {
   createdAt: Date;
   updatedAt: Date;
 }
+
+const isSafeImage = (value?: string | null): boolean =>
+  !value || /^https:\/\/[^\s"'<>]+$/i.test(value) || /^\/uploads\/[\w.-]+$/.test(value);
 
 const ColisSchema = new Schema<IColis>(
   {
@@ -101,7 +103,7 @@ const ColisSchema = new Schema<IColis>(
     noColis: {
       type: String,
       unique: true,
-      sparse: true, // older colis get one at server start (see ensureColisNumbers)
+      sparse: true, 
       uppercase: true,
       trim: true,
     },
@@ -130,6 +132,10 @@ const ColisSchema = new Schema<IColis>(
     image: {
       type: String,
       trim: true,
+      validate: {
+        validator: isSafeImage,
+        message: 'Image must be an https:// link',
+      },
     },
     direction: {
       type: String,
@@ -142,15 +148,11 @@ const ColisSchema = new Schema<IColis>(
   }
 );
 
-/* ------------------------------------------------------------------ */
-/* No colis (public tracking number)                                   */
-/* ------------------------------------------------------------------ */
-// No 0/O or 1/I so customers can read and type it without mistakes
+
 const NO_COLIS_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const NO_COLIS_PREFIX = "CM";
 const NO_COLIS_LENGTH = 8;
 
-/** Random (not sequential) so nobody can guess other customers' numbers. */
 export const generateNoColis = (): string => {
   let code = NO_COLIS_PREFIX;
   for (let i = 0; i < NO_COLIS_LENGTH; i++) {
@@ -159,11 +161,9 @@ export const generateNoColis = (): string => {
   return code;
 };
 
-/** Normalizes what a customer types: "cm-7k4q x9ab" -> "CM7K4QX9AB". */
 export const normalizeNoColis = (input: string): string =>
   input.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
-/** A No colis not used by any other colis yet. */
 export const generateUniqueNoColis = async (): Promise<string> => {
   for (let attempt = 0; attempt < 10; attempt++) {
     const code = generateNoColis();
@@ -173,7 +173,6 @@ export const generateUniqueNoColis = async (): Promise<string> => {
   throw new Error("Could not generate a unique No colis");
 };
 
-// Every new colis gets its No colis automatically
 ColisSchema.pre("validate", async function () {
   if (!this.noColis) {
     this.noColis = await generateUniqueNoColis();
@@ -182,7 +181,6 @@ ColisSchema.pre("validate", async function () {
 
 const Colis = mongoose.model<IColis>("Colis", ColisSchema);
 
-/** Gives a No colis to every colis created before this field existed. */
 export const ensureColisNumbers = async (): Promise<number> => {
   const missing = await Colis.find(
     { $or: [{ noColis: { $exists: false } }, { noColis: null }, { noColis: "" }] },
