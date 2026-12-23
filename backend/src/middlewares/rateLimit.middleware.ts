@@ -1,8 +1,20 @@
+import { isIP } from 'node:net';
 import type { Request } from 'express';
-import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
-const common = { standardHeaders: 'draft-8', legacyHeaders: false } as const;
+
+/**
+ * Visitor address. Railway has several proxies in front of the app, so req.ip is one of
+ * theirs and changes between requests; it sends the real address in X-Real-IP.
+ * The header is only trusted on Railway: elsewhere a visitor could invent it.
+ */
+const visitorKey = (req: Request): string => {
+  const realIp = process.env.RAILWAY_ENVIRONMENT_NAME ? req.get('x-real-ip')?.trim() : undefined;
+  return ipKeyGenerator(realIp && isIP(realIp) ? realIp : req.ip ?? '');
+};
+
+const common = { standardHeaders: 'draft-8', legacyHeaders: false, keyGenerator: visitorKey } as const;
 const loginMessage = { message: 'Trop de tentatives de connexion. Réessayez dans 15 minutes.' };
 
 /** 10 wrong passwords per account and address. Successful logins are not counted. */
@@ -12,7 +24,7 @@ export const loginAccountLimiter = rateLimit({
   limit: 10,
   skipSuccessfulRequests: true,
   keyGenerator: (req: Request) =>
-    `${ipKeyGenerator(req.ip ?? '')}|${String(req.body?.email ?? '').trim().toLowerCase()}`,
+    `${visitorKey(req)}|${String(req.body?.email ?? '').trim().toLowerCase()}`,
   message: loginMessage,
 });
 
